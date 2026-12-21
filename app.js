@@ -403,20 +403,18 @@
     while((m=re.exec(text))){if(!m[0].length){re.lastIndex++;continue;}out+=e(text.slice(last,m.index))+'<mark>'+e(m[0])+'</mark>';last=m.index+m[0].length;}
     return out+e(text.slice(last));
   }
+  // 검색어가 들어간 글을 전문 그대로 모두 펼쳐 보여 주고, 찾은 낱말은 전부 형광 표시합니다.
   function searchResults(){
     const re=searchPattern(searchQuery);
     if(!re)return '';
     const found=[];
     for(const k of GROUP_ORDER)state.groups[k].articles.forEach((a,i)=>{
-      re.lastIndex=0;const m=re.exec(a.body||'');
-      if(!m)return;
-      const from=Math.max(0,m.index-40),to=Math.min(a.body.length,m.index+m[0].length+60);
-      const snippet=(from>0?'…':'')+a.body.slice(from,to).replace(/\s+/g,' ')+(to<a.body.length?'…':'');
-      found.push({k,n:i+1,snippet});
+      re.lastIndex=0;
+      if(re.test(a.body||''))found.push({k,n:i+1,body:a.body});
     });
     const head=`<div class="search-count">'${e(searchQuery.trim())}'가 들어간 글 <b>${found.length}개</b></div>`;
     if(!found.length)return head+'<div class="empty">찾은 글이 없어요.</div>';
-    return head+`<div class="search-list">${found.map(f=>`<button type="button" class="search-item" data-action="open-result" data-group="${f.k}" data-num="${f.n}"><span class="article-meta"><span class="group-tag">${e(groupLabel(f.k))}</span><span class="article-number">${f.n}번</span></span><span class="body-text">${highlight(f.snippet,searchPattern(searchQuery))}</span></button>`).join('')}</div>`;
+    return head+`<div class="search-list">${found.map(f=>`<section class="search-item"><div class="article-meta"><span class="group-tag">${e(groupLabel(f.k))}</span><span class="article-number">${f.n}번</span></div><div class="body-text">${highlight(f.body,searchPattern(searchQuery))}</div></section>`).join('')}</div>`;
   }
   function readPage(){
     return `<main class="app app-read"><div class="read-top"><button class="back-icon" type="button" data-action="home" aria-label="처음으로">${svg('chevl')}</button><h1>${e(TEXT.libraryTitle)}</h1></div><div class="read-container"><div class="seg" role="tablist"><button type="button" role="tab" aria-selected="${activeReadTab==='today'}" class="${activeReadTab==='today'?'active':''}" data-action="read-tab" data-value="today">${e(TEXT.todayTab)}</button><button type="button" role="tab" aria-selected="${activeReadTab==='all'}" class="${activeReadTab==='all'?'active':''}" data-action="read-tab" data-value="all">${e(TEXT.allTab)}</button></div>${activeReadTab==='today'?todayView():allView()}</div></main>`;
@@ -578,13 +576,6 @@
       if(a==='day-next'){selectedDate=addDays(selectedDate,1);render();return;}
       if(a==='day-reset'){selectedDate=koreanToday();render();return;}
       if(a==='filter'){if(!GROUP_ORDER.includes(v))return;allFilter=v;render();return;}
-      if(a==='open-result'){
-        if(!GROUP_ORDER.includes(g))return;
-        allFilter=g;searchQuery='';render();
-        const target=document.getElementById(`art-${g}-${n}`);
-        if(target){target.scrollIntoView({block:'center'});target.classList.add('flash');setTimeout(()=>target.classList.remove('flash'),1600);}
-        return;
-      }
       if(a==='admin-tab'){captureAdmin();adminTab=v;render();return;}
       if(a==='icon-open'){captureLinks();iconEditing=iconEditing===idx?-1:idx;render();return;}
       if(a==='icon-feature'){captureLinks();iconEditing=iconEditing===-2?-1:-2;render();return;}
