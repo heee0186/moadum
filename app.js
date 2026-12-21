@@ -634,7 +634,33 @@
     if(!title)title=text;
     // 제목 자리에 주소만 들어온 경우는 제목이 없는 것으로 봅니다.
     if(/^https?:\/\/\S+$/.test(title))title='';
-    return {id:null,title:title.slice(0,300),url:url.slice(0,2000),memo:''};
+    return {id:null,title:title.slice(0,300),url:cleanUrl(url).slice(0,2000),memo:''};
+  }
+  // 공유 주소 뒤에 붙는 추적용 꼬리(utm, fbclid, igsh 등)를 떼어 냅니다. 페이지는 똑같이 열려요.
+  const TRACKING_PARAMS=/^(utm_[a-z_]+|fbclid|gclid|dclid|msclkid|igsh|igshid|si|feature|mibextid|_branch_match_id|mc_cid|mc_eid|ref_src|s|t)$/i;
+  function cleanUrl(raw){
+    let u;try{u=new URL(raw);}catch(_){return raw;}
+    const host=u.hostname;
+    for(const k of [...u.searchParams.keys()]){
+      // s·t 같은 짧은 이름은 X(트위터) 공유 꼬리일 때만 지웁니다.
+      if(/^(s|t)$/i.test(k) && !/(^|\.)(x|twitter)\.com$/.test(host))continue;
+      if(TRACKING_PARAMS.test(k))u.searchParams.delete(k);
+    }
+    let out=u.toString();
+    if(!u.search && out.endsWith('?'))out=out.slice(0,-1);
+    return out;
+  }
+  // 제목이 없을 때 긴 주소 대신 보여 줄 짧은 이름
+  function linkLabel(url){
+    let u;try{u=new URL(url);}catch(_){return url||'제목 없음';}
+    const host=u.hostname.replace(/^www\.|^m\./,''),path=u.pathname;
+    if(/instagram\.com$/.test(host))return /\/reels?\//.test(path)?'인스타그램 릴스':/\/stories\//.test(path)?'인스타그램 스토리':'인스타그램 게시물';
+    if(/youtube\.com$|youtu\.be$/.test(host))return /\/shorts\//.test(path)?'유튜브 쇼츠':'유튜브 영상';
+    if(/threads\.(net|com)$/.test(host))return '스레드 게시물';
+    if(/tiktok\.com$/.test(host))return '틱톡 영상';
+    if(/smartstore\.naver\.com$/.test(host))return '스마트스토어 상품';
+    if(/blog\.naver\.com$/.test(host))return '네이버 블로그 글';
+    return host+' 링크';
   }
   // 주소만 있을 때 서버(Supabase 함수)에서 페이지 제목을 찾아 옵니다. 못 찾으면 ''.
   async function fetchTitle(url){
@@ -676,7 +702,7 @@
     const mark=t=>re?highlight(t,re):e(t);
     return list.map(x=>{
       const href=validUrl(x.url);const src=sourceName(x.url);
-      const inner=`<span class="saved-meta">${src?`<span class="group-tag">${e(src)}</span>`:''}${e(savedDate(x.created_at))}</span><span class="saved-title">${mark(x.title||x.url||'제목 없음')}</span>${x.memo?`<span class="saved-memo">${mark(x.memo)}</span>`:''}`;
+      const inner=`<span class="saved-meta">${src?`<span class="group-tag">${e(src)}</span>`:''}${e(savedDate(x.created_at))}</span><span class="saved-title">${x.title?mark(x.title):e(linkLabel(x.url))}</span>${x.memo?`<span class="saved-memo">${mark(x.memo)}</span>`:''}`;
       const open=savedMenu===x.id;
       return `<div class="saved-item">${href?`<a class="saved-link" href="${e(href)}" target="_blank" rel="noopener noreferrer">${inner}</a>`:`<div class="saved-link">${inner}</div>`}<div class="saved-more"><button type="button" class="more-btn" data-action="saved-menu" data-id="${e(x.id)}" aria-label="수정·삭제 메뉴" aria-expanded="${open}">${svg('more')}</button>${open?`<div class="more-menu"><button type="button" data-action="saved-edit" data-id="${e(x.id)}">${svg('pen','xs')} 수정</button><button type="button" class="danger" data-action="saved-delete" data-id="${e(x.id)}">${svg('trash','xs')} 삭제</button></div>`:''}</div></div>`;
     }).join('');
@@ -702,6 +728,7 @@
       if(/^[\w-]+(\.[\w-]+)+(\/\S*)?$/.test(item.url))item.url='https://'+item.url;
       else return toast('주소는 https://로 시작해야 해요.');
     }
+    if(item.url)item.url=cleanUrl(item.url);
     if(busy)return;busy=true;
     try{const made=await writeSaved(item);draft=null;toast(item.id?'수정했어요.':'저장했어요.');nav('saved');if(made&&!item.title)void fillTitle({...made});}
     catch(err){toast('저장하지 못했어요: '+err.message);}
@@ -731,8 +758,8 @@
     return `<main class="app app-read">${top}<div class="read-container done-wrap"><section class="done-hero"><span class="done-check">${svg('check','lg')}</span><h1>저장했어요</h1></section><section class="saved-item done-card"><div class="saved-link"><span class="saved-meta">${src?`<span class="group-tag">${e(src)}</span>`:''}오늘</span>${doneTitle()}</div></section><form id="memo-form" class="field done-memo" novalidate>${!quick.title&&!quick.finding?`<label for="done-title">제목 <span class="optional">(못 찾았어요. 적고 싶을 때만)</span></label><input id="done-title" class="input big" maxlength="300" placeholder="무엇인지 알아볼 수 있게">`:''}<label for="done-memo">메모 <span class="optional">(적고 싶을 때만)</span></label><textarea id="done-memo" class="textarea memo" maxlength="2000" placeholder="안 적어도 이미 저장됐어요">${e(quick.memo||'')}</textarea><button type="submit" class="secondary-btn done-memo-btn">저장</button></form><div class="done-actions"><button type="button" class="secondary-btn" data-action="done-list">보관함 보기</button><button type="button" class="primary-btn" data-action="done-close">닫기</button></div></div></main>`;
   }
   function doneTitle(){
-    if(quick.finding)return `<span class="saved-title finding">제목 찾는 중…</span><span class="saved-memo">${e(quick.url)}</span>`;
-    return quick.title?`<span class="saved-title">${e(quick.title)}</span>`:`<span class="saved-title">${e(quick.url)}</span>`;
+    if(quick.finding)return `<span class="saved-title finding">제목 찾는 중…</span>`;
+    return `<span class="saved-title">${e(quick.title||linkLabel(quick.url))}</span>`;
   }
   function refreshDoneCard(){
     // 메모를 적는 중일 수 있어서, 화면 전체가 아니라 필요한 부분만 바꿉니다.
