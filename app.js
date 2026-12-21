@@ -350,7 +350,7 @@
     return numbers.filter(n=>Number.isInteger(n)&&n>=1&&n<=count).map(n=>({n,...state.groups[group].articles[n-1]}));
   }
   function rangeDays(date){const d=parseDate(date),start=Math.min(5,Math.floor((d.getUTCDate()-1)/5))*5+1;const end=start===26?monthDays(d.getUTCFullYear(),d.getUTCMonth()+1):start+4;return `${start}~${end}일`;}
-  const GROUP_DESC={first:'매월 1·6·11·16·21·26일에 바뀌어요',eight:'하루에 하나씩 순환해요',third:'하루에 하나씩 순환해요',fixed:'토요일을 빼고 1번 글을 사이에 두고 순환해요'};
+  const GROUP_DESC={first:'매월 1·6·11·16·21·26일에 바뀌어요'};
   function iconButton(key,action,label,extra=''){return `<button type="button" class="icon-btn" data-action="${action}" aria-label="${e(label)}" title="${e(label)}" ${extra}>${svg(key)}</button>`;}
   function logo(){return `<a class="identity" href="#/" aria-label="처음으로"><span class="mark">${svg('spark','sm')}</span><span>${e(TEXT.brand)}</span></a>`;}
   // 6-A. 공통 상단 영역과 메인 타일 화면
@@ -386,12 +386,12 @@
   function allResults(){return searchQuery.trim()?searchResults():groupList();}
   function groupList(){
     const chips=GROUP_ORDER.map(k=>`<button type="button" class="chip ${allFilter===k?'active':''}" data-action="filter" data-value="${k}" aria-pressed="${allFilter===k}">${e(groupLabel(k))} ${state.groups[k].articles.length}</button>`).join('');
-    const today=todayArticles(allFilter,koreanToday()).map(a=>a.n);
+    const today=allFilter==='first'?todayArticles('first',koreanToday()).map(a=>a.n):[];
     const items=state.groups[allFilter].articles.map((a,i)=>{
       const on=today.includes(i+1);
       return `<section class="all-article ${on?'is-today':''}" id="art-${allFilter}-${i+1}"><div class="article-meta"><span class="article-number">${i+1}번</span>${on?'<span class="today-badge">오늘</span>':''}</div><div class="body-text">${e(a.body)}</div></section>`;
     }).join('');
-    return `<div class="chip-row">${chips}</div><div class="all-desc">${e(GROUP_DESC[allFilter])}</div><div class="all-items">${items}</div>`;
+    return `<div class="chip-row">${chips}</div>${GROUP_DESC[allFilter]?`<div class="all-desc">${e(GROUP_DESC[allFilter])}</div>`:''}<div class="all-items">${items}</div>`;
   }
   // 띄어쓰기를 무시하고 찾습니다. 예: '은혜로' 검색 시 '은혜 로'도 찾음
   function searchPattern(q){
@@ -451,12 +451,10 @@
   }
   function ruleAdmin(){
     const r=state.rules;
-    return `<div class="admin-panel"><h2 class="panel-title">글이 바뀌는 기준</h2><p class="panel-sub">기준일과 모음 이름을 수정할 수 있어요.</p>
-      <section class="rule-card"><h3>${e(TEXT.firstLabel)} · 4말씀</h3><p>매월 1~5일, 6~10일, 11~15일, 16~20일, 21~25일, 26~말일. 31일은 마지막 글을 유지합니다.</p><div class="field"><label for="first-group-name">모음 이름</label>${input('first-group-name',groupLabel('first'))}</div><div class="field"><label for="first-mode">다음 달로 넘어갈 때</label><select id="first-mode" class="select"><option value="restart" ${r.firstMode==='restart'?'selected':''}>매달 1번 글부터 다시 시작</option><option value="continuous" ${r.firstMode==='continuous'?'selected':''}>다음 달에도 4개 글의 순서 이어가기</option></select></div><div class="field"><label for="first-anchor">이어가기 방식의 기준일</label>${input('first-anchor',r.firstAnchor,'date')}</div></section>
-      <section class="rule-card"><h3>${e(TEXT.secondLabel)} · 8말씀</h3><p>하루에 하나씩 순환합니다.</p><div class="field"><label for="eight-group-name">모음 이름</label>${input('eight-group-name',groupLabel('eight'))}</div><div class="field"><label for="eight-anchor">1번 글을 표시할 기준일</label>${input('eight-anchor',r.eightAnchor,'date')}</div></section>
-      <section class="rule-card"><h3>${e(TEXT.thirdLabel)} · 8말씀</h3><p>하루에 하나씩 순환합니다.</p><div class="field"><label for="third-group-name">모음 이름</label>${input('third-group-name',groupLabel('third'))}</div><div class="field"><label for="third-anchor">1번 글을 표시할 기준일</label>${input('third-anchor',r.thirdAnchor,'date')}</div></section>
-      <section class="rule-card"><h3>${e(TEXT.fourthLabel)} · 13말씀</h3><p>토요일은 제외 1번 반복 순환</p><div class="field"><label for="fixed-group-name">모음 이름</label>${input('fixed-group-name',groupLabel('fixed'))}</div><div class="field"><label for="fixed-anchor">2번 글을 표시할 기준일</label>${input('fixed-anchor',r.fixedAnchor,'date')}</div></section>
-      <div class="savebar"><button class="primary-btn" data-action="save-rules">${svg('check','sm')} 규칙 저장</button></div></div>`;
+    return `<div class="admin-panel"><h2 class="panel-title">글이 바뀌는 기준</h2><p class="panel-sub">오늘 탭에 나오는 특성의 기준과 모음 이름을 바꿀 수 있어요.</p>
+      <section class="rule-card"><h3>${e(groupLabel('first'))} · 4말씀</h3><p>매월 1~5일, 6~10일, 11~15일, 16~20일, 21~25일, 26~말일. 31일은 마지막 글을 유지합니다.</p><div class="field"><label for="first-group-name">모음 이름</label>${input('first-group-name',groupLabel('first'))}</div><div class="field"><label for="first-mode">다음 달로 넘어갈 때</label><select id="first-mode" class="select"><option value="restart" ${r.firstMode==='restart'?'selected':''}>매달 1번 글부터 다시 시작</option><option value="continuous" ${r.firstMode==='continuous'?'selected':''}>다음 달에도 4개 글의 순서 이어가기</option></select></div><div class="field"><label for="first-anchor">이어가기 방식의 기준일</label>${input('first-anchor',r.firstAnchor,'date')}</div></section>
+      <section class="rule-card"><h3>다른 모음 이름</h3><p>전체 탭에서 모음별로 보기만 하고, 날짜에 따라 바뀌지는 않아요.</p><div class="field"><label for="eight-group-name">두 번째 모음</label>${input('eight-group-name',groupLabel('eight'))}</div><div class="field"><label for="third-group-name">세 번째 모음</label>${input('third-group-name',groupLabel('third'))}</div><div class="field"><label for="fixed-group-name">네 번째 모음</label>${input('fixed-group-name',groupLabel('fixed'))}</div></section>
+      <div class="savebar"><button class="primary-btn" data-action="save-rules">${svg('check','sm')} 저장</button></div></div>`;
   }
   function loginPage(){
     return shell(`<button class="back" data-action="home">${svg('left','sm')} 처음으로</button><div class="login-box"><h2>관리자 로그인</h2><p>방문자는 글을 볼 수 있지만, 글과 링크 수정은 지정된 관리자만 할 수 있습니다.</p><form id="login-form"><div class="field"><label for="login-email">이메일</label><input required class="input" autocomplete="username" id="login-email" type="email" placeholder="이메일 주소"></div><div class="field"><label for="login-pass">비밀번호</label><input required class="input" autocomplete="current-password" id="login-pass" type="password" placeholder="비밀번호"></div><button type="submit" class="primary-btn" style="width:100%">로그인</button></form></div>`);
@@ -492,13 +490,9 @@
   function captureRules(){
     const v=id=>ROOT.querySelector('#'+id)?.value;
     if(!v('first-mode'))return;
-    for(const k of ['first-anchor','eight-anchor','third-anchor','fixed-anchor']){
-      if(!validDate(v(k)))throw Error('올바른 기준 날짜를 입력해 주세요.');
-    }
-    state.rules={
-      firstMode:v('first-mode'),firstAnchor:v('first-anchor'),
-      eightAnchor:v('eight-anchor'),thirdAnchor:v('third-anchor'),fixedAnchor:v('fixed-anchor')
-    };
+    if(!validDate(v('first-anchor')))throw Error('올바른 기준 날짜를 입력해 주세요.');
+    // 다른 모음의 예전 기준일은 저장 데이터 호환을 위해 그대로 둡니다(화면에서는 쓰지 않음).
+    state.rules={...state.rules,firstMode:v('first-mode'),firstAnchor:v('first-anchor')};
     const fields={first:'first-group-name',eight:'eight-group-name',third:'third-group-name',fixed:'fixed-group-name'};
     const defaults={first:TEXT.firstLabel,eight:TEXT.secondLabel,third:TEXT.thirdLabel,fixed:TEXT.fourthLabel};
     for(const k of GROUP_ORDER)state.groups[k].title=v(fields[k]).trim()||defaults[k]+'';
