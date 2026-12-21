@@ -593,6 +593,22 @@
   let savedState='idle'; // idle | loading | ready | error
   let savedQuery='';
   let savedMenu=null;     // ⋯ 메뉴가 열린 항목 id
+  let savedTag='';        // 보관함에서 고른 태그 ('' = 전체, '\u0000none' = 태그 없음)
+  const NO_TAG='\u0000none';
+  function cleanTags(list){return [...new Set((list||[]).map(t=>String(t).replace(/^#+/,'').replace(/\s+/g,' ').trim().slice(0,30)).filter(Boolean))].slice(0,20);}
+  function allTags(){
+    const count=new Map();
+    for(const x of savedLinks)for(const t of x.tags||[])count.set(t,(count.get(t)||0)+1);
+    return [...count.keys()].sort((a,b)=>a.localeCompare(b,'ko'));
+  }
+  function askTagName(current=''){
+    const name=prompt(current?'새 태그 이름':'새 태그 이름 (예: 다이소 추천템)',current);
+    return name===null?null:cleanTags([name])[0]||null;
+  }
+  function tagChips(selected,action){
+    const tags=[...new Set([...allTags(),...selected])].sort((a,b)=>a.localeCompare(b,'ko'));
+    return `<div class="tag-picker">${tags.map(t=>`<button type="button" class="tag-chip ${selected.includes(t)?'on':''}" data-action="${action}" data-tag="${e(t)}" aria-pressed="${selected.includes(t)}">#${e(t)}</button>`).join('')}<button type="button" class="tag-chip new" data-action="${action}-new">+ 새 태그</button></div>`;
+  }
   let draft=null;         // 저장 화면 입력값 {id,title,url,memo}
   function isAdmin(){return remote?!!session?.access_token:true;}
   function readLocalSaved(){try{const v=JSON.parse(localStorage.getItem(SAVED_LOCAL_KEY)||'[]');return Array.isArray(v)?v:[];}catch(_){return [];}}
@@ -608,6 +624,7 @@
   async function writeSaved(item){
     let created=null;
     const row={title:item.title.slice(0,300),url:item.url.slice(0,2000),memo:item.memo.slice(0,2000)};
+    if(Array.isArray(item.tags))row.tags=cleanTags(item.tags); // 태그를 넘긴 경우에만 바꿉니다
     if(remote){
       if(item.id)await api(`/rest/v1/moadum_saved_links?id=eq.${encodeURIComponent(item.id)}`,'PATCH',row,true);
       else{const made=await api('/rest/v1/moadum_saved_links','POST',row,true);created=Array.isArray(made)?made[0]:made;}
@@ -688,9 +705,32 @@
     const p=parseDate(d);return `${p.getUTCMonth()+1}.${p.getUTCDate()}`;
   }
   function savedFilter(){
+    let list=savedLinks;
+    if(savedTag===NO_TAG)list=list.filter(x=>!(x.tags||[]).length);
+    else if(savedTag)list=list.filter(x=>(x.tags||[]).includes(savedTag));
     const re=searchPattern(savedQuery);
-    if(!re)return savedLinks;
-    return savedLinks.filter(x=>[x.title,x.memo,x.url].some(t=>{re.lastIndex=0;return re.test(t||'');}));
+    if(!re)return list;
+    return list.filter(x=>[x.title,x.memo,x.url,...(x.tags||[])].some(t=>{re.lastIndex=0;return re.test(t||'');}));
+  }
+  function savedTagBar(){
+    const tags=allTags();
+    if(!tags.length)return '';
+    if(savedTag && savedTag!==NO_TAG && !tags.includes(savedTag))savedTag='';
+    const hasUntagged=savedLinks.some(x=>!(x.tags||[]).length);
+    const chip=(v,label)=>`<button type="button" class="filter-chip ${savedTag===v?'on':''}" data-action="saved-tag" data-tag="${e(v)}" aria-pressed="${savedTag===v}">${e(label)}</button>`;
+    const manage=savedTag&&savedTag!==NO_TAG?`<div class="tag-manage"><strong>#${e(savedTag)}</strong><button type="button" class="text-link" data-action="tag-rename">이름 바꾸기</button><button type="button" class="text-link danger" data-action="tag-remove">태그 지우기</button></div>`:'';
+    return `<div class="filter-row" role="group" aria-label="태그로 모아 보기">${chip('','전체')}${tags.map(t=>chip(t,'#'+t)).join('')}${hasUntagged?chip(NO_TAG,'태그 없음'):''}</div>${manage}`;
+  }
+  // 여러 항목의 태그를 한꺼번에 바꿀 때 (이름 바꾸기·지우기)
+  async function retagAll(from,to){
+    const targets=savedLinks.filter(x=>(x.tags||[]).includes(from));
+    for(const x of targets){
+      const tags=cleanTags((x.tags||[]).flatMap(t=>t===from?(to?[to]:[]):[t]));
+      if(remote)await api(`/rest/v1/moadum_saved_links?id=eq.${encodeURIComponent(x.id)}`,'PATCH',{tags},true);
+      else{const list=readLocalSaved();const y=list.find(r=>r.id===x.id);if(y)y.tags=tags;localStorage.setItem(SAVED_LOCAL_KEY,JSON.stringify(list));}
+    }
+    await loadSaved();
+    return targets.length;
   }
   function savedItems(){
     if(savedState==='loading' && !savedLinks.length)return '<div class="empty">불러오는 중…</div>';
@@ -700,12 +740,14 @@
     if(!list.length)return '<div class="empty">찾은 링크가 없어요.</div>';
     const re=savedQuery.trim()?searchPattern(savedQuery):null;
     const mark=t=>re?highlight(t,re):e(t);
-    return list.map(x=>{
+    return `<div class="saved-list-box">${list.map(x=>{
       const href=validUrl(x.url);const src=sourceName(x.url);
-      const inner=`<span class="saved-meta">${src?`<span class="group-tag">${e(src)}</span>`:''}${e(savedDate(x.created_at))}</span><span class="saved-title">${x.title?mark(x.title):e(linkLabel(x.url))}</span>${x.memo?`<span class="saved-memo">${mark(x.memo)}</span>`:''}`;
+      const tags=(x.tags||[]).map(t=>`<span class="row-tag">#${mark(t)}</span>`).join(' ');
+      const meta=[tags,src?e(src):'',e(savedDate(x.created_at))].filter(Boolean).join(' · ');
+      const inner=`<span class="saved-title">${x.title?mark(x.title):e(linkLabel(x.url))}</span><span class="saved-meta">${meta}</span>`;
       const open=savedMenu===x.id;
-      return `<div class="saved-item">${href?`<a class="saved-link" href="${e(href)}" target="_blank" rel="noopener noreferrer">${inner}</a>`:`<div class="saved-link">${inner}</div>`}<div class="saved-more"><button type="button" class="more-btn" data-action="saved-menu" data-id="${e(x.id)}" aria-label="수정·삭제 메뉴" aria-expanded="${open}">${svg('more')}</button>${open?`<div class="more-menu"><button type="button" data-action="saved-edit" data-id="${e(x.id)}">${svg('pen','xs')} 수정</button><button type="button" class="danger" data-action="saved-delete" data-id="${e(x.id)}">${svg('trash','xs')} 삭제</button></div>`:''}</div></div>`;
-    }).join('');
+      return `<div class="saved-row">${href?`<a class="saved-link" href="${e(href)}" target="_blank" rel="noopener noreferrer">${inner}</a>`:`<div class="saved-link">${inner}</div>`}<div class="saved-more"><button type="button" class="more-btn" data-action="saved-menu" data-id="${e(x.id)}" aria-label="수정·삭제 메뉴" aria-expanded="${open}">${svg('more')}</button>${open?`<div class="more-menu"><button type="button" data-action="saved-edit" data-id="${e(x.id)}">${svg('pen','xs')} 수정</button><button type="button" class="danger" data-action="saved-delete" data-id="${e(x.id)}">${svg('trash','xs')} 삭제</button></div>`:''}</div></div>`;
+    }).join('')}</div>`;
   }
   function pageTop(title,backAction,backLabel,right=''){
     return `<div class="read-top"><button class="back-icon" type="button" data-action="${backAction}" aria-label="${e(backLabel)}">${svg(backAction==='save-cancel'?'close':'chevl')}</button><h1>${e(title)}</h1>${right?`<div class="read-top-right">${right}</div>`:''}</div>`;
@@ -713,16 +755,16 @@
   function savedPage(){
     if(!isAdmin())return loginPage('나중에 볼 것은 관리자만 볼 수 있어요.');
     if(savedState==='idle')void loadSaved();
-    return `<main class="app app-read">${pageTop('나중에 볼 것','home','처음으로',`<button type="button" class="add-btn" data-action="saved-add">${svg('plus','xs')} 직접 추가</button>`)}<div class="read-container"><label class="search-box">${svg('search','sm')}<input id="saved-search" type="search" value="${e(savedQuery)}" placeholder="제목·메모·주소로 찾기" aria-label="보관함 검색" autocomplete="off"></label><div id="saved-results" class="saved-list">${savedItems()}</div></div></main>`;
+    return `<main class="app app-read">${pageTop('나중에 볼 것','home','처음으로',`<button type="button" class="add-btn" data-action="saved-add">${svg('plus','xs')} 직접 추가</button>`)}<div class="read-container"><label class="search-box">${svg('search','sm')}<input id="saved-search" type="search" value="${e(savedQuery)}" placeholder="제목·메모·주소로 찾기" aria-label="보관함 검색" autocomplete="off"></label><div id="saved-tags">${savedTagBar()}</div><div id="saved-results" class="saved-list">${savedItems()}</div></div></main>`;
   }
   function savePage(){
     if(!isAdmin())return loginPage('저장하려면 관리자로 로그인해 주세요. 한 번 로그인하면 이 기기에서는 계속 유지돼요.');
     const d=draft||{id:null,title:'',url:'',memo:''};
-    return `<main class="app app-read">${pageTop(d.id?'저장한 링크 수정':'나중에 볼 것에 저장','save-cancel','닫기')}<form id="save-form" class="read-container save-form" novalidate><div class="field"><label for="sv-title">제목</label><input id="sv-title" class="input big" value="${e(d.title)}" maxlength="300" placeholder="무엇인지 알아볼 수 있게"></div><div class="field"><label for="sv-url">주소</label><input id="sv-url" class="input big" type="url" inputmode="url" value="${e(d.url)}" maxlength="2000" placeholder="https://..."></div><div class="field"><label for="sv-memo">메모 <span class="optional">(선택)</span></label><textarea id="sv-memo" class="textarea memo" maxlength="2000" placeholder="왜 저장했는지 한 줄 적어 두면 나중에 찾기 쉬워요">${e(d.memo)}</textarea></div><button type="submit" class="primary-btn save-submit">${svg('check','sm')} 저장</button></form></main>`;
+    return `<main class="app app-read">${pageTop(d.id?'저장한 링크 수정':'나중에 볼 것에 저장','save-cancel','닫기')}<form id="save-form" class="read-container save-form" novalidate><div class="field"><label for="sv-title">제목</label><input id="sv-title" class="input big" value="${e(d.title)}" maxlength="300" placeholder="무엇인지 알아볼 수 있게"></div><div class="field"><label for="sv-url">주소</label><input id="sv-url" class="input big" type="url" inputmode="url" value="${e(d.url)}" maxlength="2000" placeholder="https://..."></div><div class="field"><span class="field-label">태그 <span class="optional">(여러 개 가능)</span></span>${tagChips(d.tags||[],'draft-tag')}</div><div class="field"><label for="sv-memo">메모 <span class="optional">(선택)</span></label><textarea id="sv-memo" class="textarea memo" maxlength="2000" placeholder="왜 저장했는지 한 줄 적어 두면 나중에 찾기 쉬워요">${e(d.memo)}</textarea></div><button type="submit" class="primary-btn save-submit">${svg('check','sm')} 저장</button></form></main>`;
   }
   async function submitSave(){
     const v=id=>ROOT.querySelector('#'+id)?.value.trim()||'';
-    const item={id:draft?.id||null,title:v('sv-title'),url:v('sv-url'),memo:v('sv-memo')};
+    const item={id:draft?.id||null,title:v('sv-title'),url:v('sv-url'),memo:v('sv-memo'),tags:draft?.tags||[]};
     if(!item.url && !item.title)return toast('제목이나 주소를 적어 주세요.');
     if(item.url && !validUrl(item.url)){
       if(/^[\w-]+(\.[\w-]+)+(\/\S*)?$/.test(item.url))item.url='https://'+item.url;
@@ -755,7 +797,7 @@
       return `<main class="app app-read">${top}<section class="done-hero">${err?`<h1>저장하지 못했어요</h1><p class="hint">${e(quick.error||'연결 상태를 확인해 주세요.')}</p><button type="button" class="primary-btn" data-action="done-retry">다시 시도</button>`:`<span class="startup-spinner" aria-hidden="true"></span><h1>저장하는 중…</h1>`}</section></main>`;
     }
     const src=sourceName(quick.url);
-    return `<main class="app app-read">${top}<div class="read-container done-wrap"><section class="done-hero"><span class="done-check">${svg('check','lg')}</span><h1>저장했어요</h1></section><section class="saved-item done-card"><div class="saved-link"><span class="saved-meta">${src?`<span class="group-tag">${e(src)}</span>`:''}오늘</span>${doneTitle()}</div></section><form id="memo-form" class="field done-memo" novalidate>${!quick.title&&!quick.finding?`<label for="done-title">제목 <span class="optional">(못 찾았어요. 적고 싶을 때만)</span></label><input id="done-title" class="input big" maxlength="300" placeholder="무엇인지 알아볼 수 있게">`:''}<label for="done-memo">메모 <span class="optional">(적고 싶을 때만)</span></label><textarea id="done-memo" class="textarea memo" maxlength="2000" placeholder="안 적어도 이미 저장됐어요">${e(quick.memo||'')}</textarea><button type="submit" class="secondary-btn done-memo-btn">저장</button></form><div class="done-actions"><button type="button" class="secondary-btn" data-action="done-list">보관함 보기</button><button type="button" class="primary-btn" data-action="done-close">닫기</button></div></div></main>`;
+    return `<main class="app app-read">${top}<div class="read-container done-wrap"><section class="done-hero"><span class="done-check">${svg('check','lg')}</span><h1>저장했어요</h1></section><section class="saved-item done-card"><div class="saved-link"><span class="saved-meta">${src?`<span class="group-tag">${e(src)}</span>`:''}오늘</span>${doneTitle()}</div></section><div class="field done-tags"><span class="field-label">태그 <span class="optional">(누르면 바로 붙어요)</span></span>${tagChips(quick.tags||[],'quick-tag')}</div><form id="memo-form" class="field done-memo" novalidate>${!quick.title&&!quick.finding?`<label for="done-title">제목 <span class="optional">(못 찾았어요. 적고 싶을 때만)</span></label><input id="done-title" class="input big" maxlength="300" placeholder="무엇인지 알아볼 수 있게">`:''}<label for="done-memo">메모 <span class="optional">(적고 싶을 때만)</span></label><textarea id="done-memo" class="textarea memo" maxlength="2000" placeholder="안 적어도 이미 저장됐어요">${e(quick.memo||'')}</textarea><button type="submit" class="secondary-btn done-memo-btn">저장</button></form><div class="done-actions"><button type="button" class="secondary-btn" data-action="done-list">보관함 보기</button><button type="button" class="primary-btn" data-action="done-close">닫기</button></div></div></main>`;
   }
   function doneTitle(){
     if(quick.finding)return `<span class="saved-title finding">제목 찾는 중…</span>`;
@@ -763,10 +805,11 @@
   }
   function refreshDoneCard(){
     // 메모를 적는 중일 수 있어서, 화면 전체가 아니라 필요한 부분만 바꿉니다.
-    const memo=ROOT.querySelector('#done-memo')?.value;
+    const memo=ROOT.querySelector('#done-memo')?.value,typed=ROOT.querySelector('#done-title')?.value;
     const focused=document.activeElement?.id;
     render();
     const box=ROOT.querySelector('#done-memo');if(box && memo!==undefined)box.value=memo;
+    const t=ROOT.querySelector('#done-title');if(t && typed!==undefined)t.value=typed;
     if(focused)ROOT.querySelector('#'+focused)?.focus();
   }
   async function saveQuickMemo(){
@@ -808,11 +851,46 @@
       if(a==='done-close'){closeDone();return;}
       if(a==='done-list'){quick=null;return nav('saved');}
       if(a==='done-retry'){await runQuickSave();return;}
-      if(a==='saved-add'){draft={id:null,title:'',url:'',memo:''};savedMenu=null;return nav('save');}
+      if(a==='draft-tag'||a==='draft-tag-new'){
+        if(!draft)draft={id:null,title:'',url:'',memo:'',tags:[]};
+        const v2=id=>ROOT.querySelector('#'+id)?.value??'';
+        Object.assign(draft,{title:v2('sv-title'),url:v2('sv-url'),memo:v2('sv-memo')}); // 적던 내용 지키기
+        const tag=a==='draft-tag'?el.dataset.tag:askTagName();
+        if(!tag)return;
+        draft.tags=draft.tags||[];
+        draft.tags=draft.tags.includes(tag)&&a==='draft-tag'?draft.tags.filter(t=>t!==tag):cleanTags([...draft.tags,tag]);
+        render();return;
+      }
+      if(a==='quick-tag'||a==='quick-tag-new'){
+        if(!quick)return;
+        const tag=a==='quick-tag'?el.dataset.tag:askTagName();
+        if(!tag)return;
+        const before=[...(quick.tags||[])];
+        quick.tags=before.includes(tag)&&a==='quick-tag'?before.filter(t=>t!==tag):cleanTags([...before,tag]);
+        refreshDoneCard();
+        if(quick.id){
+          try{
+            if(remote)await api(`/rest/v1/moadum_saved_links?id=eq.${encodeURIComponent(quick.id)}`,'PATCH',{tags:quick.tags},true);
+            else{const list=readLocalSaved();const y=list.find(r=>r.id===quick.id);if(y)y.tags=quick.tags;localStorage.setItem(SAVED_LOCAL_KEY,JSON.stringify(list));}
+            void loadSaved();
+          }catch(err){quick.tags=before;refreshDoneCard();toast('태그를 붙이지 못했어요: '+err.message);}
+        }
+        return;
+      }
+      if(a==='saved-tag'){savedTag=el.dataset.tag||'';savedMenu=null;render();return;}
+      if(a==='tag-rename'){
+        const to=askTagName(savedTag);if(!to||to===savedTag)return;
+        const n=await retagAll(savedTag,to);savedTag=to;render();toast(`태그 이름을 바꿨어요 (${n}개).`);return;
+      }
+      if(a==='tag-remove'){
+        if(!confirm(`#${savedTag} 태그를 지울까요? 링크는 그대로 남고 태그만 빠져요.`))return;
+        const n=await retagAll(savedTag,'');savedTag='';render();toast(`태그를 지웠어요 (${n}개에서 뺐어요).`);return;
+      }
+      if(a==='saved-add'){draft={id:null,title:'',url:'',memo:'',tags:savedTag&&savedTag!==NO_TAG?[savedTag]:[]};savedMenu=null;return nav('save');}
       if(a==='save-cancel'){draft=null;return nav(isAdmin()?'saved':'');}
       if(a==='saved-retry'){await loadSaved();return;}
       if(a==='saved-menu'){const id=el.dataset.id;savedMenu=savedMenu===id?null:id;const box=document.getElementById('saved-results');if(box)box.innerHTML=savedItems();return;}
-      if(a==='saved-edit'){const x=savedLinks.find(r=>r.id===el.dataset.id);if(!x)return;draft={id:x.id,title:x.title||'',url:x.url||'',memo:x.memo||''};savedMenu=null;return nav('save');}
+      if(a==='saved-edit'){const x=savedLinks.find(r=>r.id===el.dataset.id);if(!x)return;draft={id:x.id,title:x.title||'',url:x.url||'',memo:x.memo||'',tags:[...(x.tags||[])]};savedMenu=null;return nav('save');}
       if(a==='saved-delete'){
         const x=savedLinks.find(r=>r.id===el.dataset.id);if(!x)return;
         if(!confirm(`'${x.title||x.url}'을(를) 삭제할까요? 되돌릴 수 없어요.`))return;
@@ -952,7 +1030,7 @@
     const params=new URLSearchParams(location.search);
     if(['url','text','title'].some(k=>params.get(k))){
       const got=fromShare(params);
-      quick={title:got.title,url:got.url,status:'pending',id:null,memo:''};
+      quick={title:got.title,url:got.url,status:'pending',id:null,memo:'',tags:[]};
       history.replaceState(null,'',location.pathname+'#/done');
     }
     // Supabase 연결 시에는 로컬 기본/예시 데이터를 먼저 표시하지 않습니다.

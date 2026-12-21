@@ -215,3 +215,28 @@ a.saved-link:hover .saved-title{text-decoration:underline;text-underline-offset:
 .text-danger:hover{background:#fbefed}
 .number-pills .add-article{width:auto;white-space:nowrap;background:none}
 .saved-title.finding{color:#6f7a72;font-weight:600}
+
+/* ===== 나중에 볼 것: 태그 + 촘촘한 목록 ===== */
+.filter-row{display:flex;gap:6px;overflow-x:auto;margin:0 -20px 12px;padding:0 20px 2px;scrollbar-width:none}
+.filter-row::-webkit-scrollbar{display:none}
+.filter-chip{flex:none;min-height:36px;padding:0 13px;border-radius:18px;background:#f0f2f0;color:#55615a;font-size:12px;font-weight:650;white-space:nowrap}
+.filter-chip.on{background:#547f60;color:#fff;font-weight:700}
+.tag-manage{display:flex;align-items:center;gap:12px;margin:-4px 0 12px;font-size:12px;color:#4f5d53}
+.tag-manage strong{color:#3f6a4b}
+.tag-manage .text-link{min-height:32px;font-size:12px}
+.tag-manage .danger{color:#a1453d}
+.saved-list-box{background:#fff;border:1px solid #e8ebe8;border-radius:14px}
+.saved-row{display:flex;align-items:center;gap:2px}
+.saved-row+.saved-row{border-top:1px solid #eef1ee}
+.saved-row .saved-link{padding:11px 4px 11px 14px;gap:3px;border-radius:0}
+.saved-row .saved-title{font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;overflow-wrap:normal}
+.saved-row .saved-meta{display:block;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row-tag{color:#3f6a4b;font-weight:700}
+.saved-row .more-btn{width:40px;color:#8b938e}
+.saved-row:first-child .saved-link{border-radius:14px 0 0 0}
+.tag-picker{display:flex;flex-wrap:wrap;gap:6px}
+.tag-chip{min-height:36px;padding:0 13px;border-radius:18px;background:#f0f2f0;color:#55615a;font-size:12px;font-weight:650}
+.tag-chip.on{background:#547f60;color:#fff;font-weight:700}
+.tag-chip.new{background:none;border:1px dashed #b9cdbc;color:#476c52;font-weight:700}
+.field-label{display:block;font-size:12px;font-weight:700;color:#4f5d53;margin-bottom:8px}
+.done-tags{margin:0}
