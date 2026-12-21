@@ -20,52 +20,28 @@
     mainEyebrow:     'A LITTLE SPACE FOR EVERYTHING',
     mainTitle:       '모아둠',
     mainSubtitle:    '바로가기 모음집',
-    mainFooter:      '빠르게 열고, 가볍게 들리는 공간',
 
     // (2) 글 모음 타일 및 페이지
     libraryTile:     '메모장 참고',
-    libraryEyebrow:  'TODAY & ARCHIVE',
     libraryTitle:    '메모장 참고',
-    librarySubtitle: '',
     todayTab:        '오늘',
     allTab:          '전체',
+    searchPlaceholder: '글 내용 검색',
 
     // (3) 첫 번째~네 번째 글 모음: 고정 화면 라벨
     firstLabel:      '특성',
     secondLabel:     '도 기도',
     thirdLabel:      '오영 기도',
-    fourthLabel:     '일일공부',
-
-    // (4) 관리자에게만 표시되는 간단한 버튼
-    extraButton:     '1',
-    pauseButton:     '하루 정지',
-    undoButton:      '되돌리기'
+    fourthLabel:     '일일공부'
   };
 
   // =============================================================
   // [2. 앱 기본 설정] 이하 일반적으로 수정할 필요 없음
   // =============================================================
-  const APP_VERSION = '2026.10.22-번호별보기';
+  const APP_VERSION = '2026.12.21-개편';
   const ROOT = document.getElementById('app');
   const KEY = 'my-simple-hub-v1'; // 기존 로컬 데이터와 호환
   const SESSION_KEY = 'my-simple-hub-session';
-  // 브라우저별 개인 번호. 서버 데이터나 IP 주소와 연결하지 않습니다.
-  const MY_NUMBER_KEY = 'moaadum-personal-number-v1';
-  // 90~91 / 92~95 / 96~99 / 00~03 / 04~07 / 08~11 / 12
-  // 마지막 12번은 현재 번호 범위에서 단독 그룹으로 취급합니다.
-  const NUMBER_GROUPS = [[90,91],[92,93,94,95],[96,97,98,99],[0,1,2,3],[4,5,6,7],[8,9,10,11],[12]];
-  const NUMBER_OPTIONS = [...Array.from({length:10},(_,i)=>i+90),...Array.from({length:13},(_,i)=>i)];
-  const formatMyNumber = (n) => String(n).padStart(2,'0');
-  function loadMyNumber(){
-    try{
-      const raw=localStorage.getItem(MY_NUMBER_KEY);
-      if(raw === null || raw === '')return null;
-      const value=Number(raw);
-      return NUMBER_OPTIONS.includes(value)?value:null;
-    }catch(_){return null;}
-  }
-  let myNumber=loadMyNumber();
-  const browseOffsets={eight:0,third:0};
   const GROUP_ORDER = ['first','eight','third','fixed'];
   const cfg = window.HUB_CONFIG || {};
   const remote = !!(cfg.supabaseUrl && cfg.supabaseAnonKey);
@@ -76,7 +52,8 @@
   let initialLoad = remote ? 'loading' : 'ready';
   let selectedDate = koreanToday();
   let activeReadTab = 'today';
-  let allFilter = 'all';
+  let allFilter = 'first';
+  let searchQuery = '';
   let adminTab = 'links';
   let editGroup = 'first';
   let editNumber = 1;
@@ -132,6 +109,7 @@
     pause: '<path d="M8 5v14M16 5v14"/>',
     undo: '<path d="M9 9H4V4M4 9a8 8 0 1 1-.1 5"/>',
     plus: '<path d="M12 5v14M5 12h14"/>',
+    grip: '<circle cx="9" cy="6" r="1"/><circle cx="15" cy="6" r="1"/><circle cx="9" cy="12" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="9" cy="18" r="1"/><circle cx="15" cy="18" r="1"/>',
     down: '<path d="m6 9 6 6 6-6"/>',
     trash: '<path d="M3 6h18M8 6V4h8v2m3 0-1 14H6L5 6m5 4v6m4-6v6"/>',
     close: '<path d="M18 6 6 18M6 6l12 12"/>',
@@ -371,55 +349,14 @@
     const count=state.groups[group].articles.length;
     return numbers.filter(n=>Number.isInteger(n)&&n>=1&&n<=count).map(n=>({n,...state.groups[group].articles[n-1]}));
   }
-  // [5-A. 번호별 오늘의 글] 같은 번호대는 같은 글을 봅니다.
-  // 모든 번호대에 +1/정지 기록이 공통 적용되고, 2·3번째 모음은 독립적으로 계산됩니다.
-  function myGroupOffset(){
-    if(myNumber===null)return 0; // 선택 전에는 기존 기준 그룹의 글을 표시
-    const found=NUMBER_GROUPS.findIndex(group=>group.includes(myNumber));
-    return found<0?0:found;
-  }
-  function personalisedArticles(group,date,{preview=true}={}){
-    const originals=todayArticles(group,date);
-    if(group!=='eight' && group!=='third')return originals;
-    const groupOffset=myGroupOffset();
-    const manual=preview?(browseOffsets[group]||0):0;
-    const firstBase=originals[0]?.n;
-    if(!firstBase)return [];
-    const nums=manual===0
-      ? originals.map(a=>mod((a.n-1)+groupOffset,8)+1)
-      : [mod((firstBase-1)+groupOffset+manual,8)+1];
-    return nums.map(n=>({n,...state.groups[group].articles[n-1]}));
-  }
-  function numberPicker(){
-    const options=NUMBER_OPTIONS.map(n=>`<option value="${formatMyNumber(n)}" ${myNumber===n?'selected':''}>${formatMyNumber(n)}번</option>`).join('');
-    return `<div class="my-number-picker"><label for="my-number-select">내 번호</label><select id="my-number-select" class="my-number-select" aria-label="내 번호 선택"><option value="" ${myNumber===null?'selected':''}>선택</option>${options}</select></div>`;
-  }
-  function browseArticleButtons(group,items){
-    if(group!=='eight'&&group!=='third')return '';
-    const shifted=(browseOffsets[group]||0)!==0;
-    const display=items.length>1?items.map(a=>a.n+'번').join(' + '):(items[0]?.n||'-')+'번';
-    return `<div class="article-nav" aria-label="${e(groupLabel(group))} 글 넘겨보기">
-      <div class="article-nav-core">
-        <button type="button" data-action="browse-article" data-group="${group}" data-delta="-1" aria-label="이전 글">${svg('chevl','sm')}</button>
-        <span>${e(display)} <small>${shifted?'미리보기':'오늘'}</small></span>
-        <button type="button" data-action="browse-article" data-group="${group}" data-delta="1" aria-label="다음 글">${svg('chevr','sm')}</button>
-      </div>
-      ${shifted?`<button type="button" class="text-link" data-action="browse-reset" data-group="${group}">오늘의 글로</button>`:''}
-    </div>`;
-  }
-  function rangeLabel(date){const d=parseDate(date),start=Math.min(5,Math.floor((d.getUTCDate()-1)/5))*5+1;const end=start===26?monthDays(d.getUTCFullYear(),d.getUTCMonth()+1):start+4;return `${d.getUTCMonth()+1}월 ${start}~${end}일`}
-  function sectionNote(group,date){
-    if(group==='first')return `${rangeLabel(date)} · 5일 단위`;
-    if(group==='eight')return '8 말씀 · 매일 순환';
-    if(group==='third')return '8 말씀 · 매일 순환';
-    return '16일 순환 · 1번 반복';
-  }
+  function rangeDays(date){const d=parseDate(date),start=Math.min(5,Math.floor((d.getUTCDate()-1)/5))*5+1;const end=start===26?monthDays(d.getUTCFullYear(),d.getUTCMonth()+1):start+4;return `${start}~${end}일`;}
+  const GROUP_DESC={first:'매월 1·6·11·16·21·26일에 바뀌어요',eight:'하루에 하나씩 순환해요',third:'하루에 하나씩 순환해요',fixed:'토요일을 빼고 1번 글을 사이에 두고 순환해요'};
   function iconButton(key,action,label,extra=''){return `<button type="button" class="icon-btn" data-action="${action}" aria-label="${e(label)}" title="${e(label)}" ${extra}>${svg(key)}</button>`;}
   function logo(){return `<a class="identity" href="#/" aria-label="처음으로"><span class="mark">${svg('spark','sm')}</span><span>${e(TEXT.brand)}</span></a>`;}
   // 6-A. 공통 상단 영역과 메인 타일 화면
-  function shell(content){
-    const head=`<div class="shell-top">${logo()}<div class="top-right"><span class="date-small">${e(fmtDate(koreanToday(),false))}</span>${iconButton('settings','admin','관리자 설정')}</div></div>`;
-    return `<main class="app">${head}${content}</main>`;
+  function shell(content,extraClass=''){
+    const head=`<div class="shell-top">${logo()}<div class="top-right">${iconButton('settings','admin','관리자 설정')}</div></div>`;
+    return `<main class="app ${extraClass}">${head}${content}</main>`;
   }
   function home(){
     const tiles=state.links.map((l,i)=>{
@@ -427,54 +364,62 @@
       const cleanUrl=validUrl(l.url);
       return cleanUrl?`<a class="tile" href="${e(cleanUrl)}" target="_blank" rel="noopener noreferrer" aria-label="${e(l.name)} 새 창으로 열기">${tileInner}</a>`:`<button class="tile" type="button" data-action="missing-link" data-idx="${i}" aria-label="${e(l.name)} 연결 주소 등록 안내">${tileInner}</button>`;
     }).join('');
-    return shell(`<section class="hero"><div class="eyebrow">${e(TEXT.mainEyebrow)}</div><h1>${e(TEXT.mainTitle)}</h1><p class="subtitle">${e(TEXT.mainSubtitle)}</p></section><div class="tiles">${tiles}<button class="tile tile-feature" type="button" data-action="read"><span class="tile-head">${tileIcon({icon:state.featureIcon,image:state.featureImage},'lg')}${svg('right','sm')}</span><span class="tile-title">${e(TEXT.libraryTile)}</span></button></div><div class="footer">${e(TEXT.mainFooter)}</div>`);
-  }
-  // 6-B. 글 본문 / 카드 / 전체 목록 (글별 제목 없이 본문만 사용)
-  function articleHTML(item,group){
-    // 제목 대신 작은 순번만 표시합니다. 기존 제목 데이터는 호환용으로 보존합니다.
-    const pin=(group==='fixed'&&item.n===1);
-    return `<div class="article-item"><div class="body-text">${e(item.body)}</div><div class="copy-row"><button type="button" class="copy-btn" data-action="copy-article" data-group="${group}" data-num="${item.n}">${svg('copy','xs')} 글 복사</button></div></div>`;
+    const feature=`<div class="feature-zone"><button class="feature-card" type="button" data-action="read"><span class="feature-icon">${tileIcon({icon:state.featureIcon,image:state.featureImage},'lg')}</span><span class="feature-title">${e(TEXT.libraryTile)}</span>${svg('right','sm')}</button></div>`;
+    return shell(`<section class="hero"><div class="eyebrow">${e(TEXT.mainEyebrow)}</div><h1>${e(TEXT.mainTitle)}</h1><p class="subtitle">${e(TEXT.mainSubtitle)}</p></section><div class="tiles">${tiles}</div>${feature}`,'app-home');
   }
   // =============================================================
   // [6. 화면 구성 (HTML)] 아래에서 페이지/카드의 배치를 생성합니다.
   // 글자만 바꿀 때는 여기보다 맨 위 [1. 화면 문구]를 수정하세요.
   // =============================================================
-  function canAdjustToday(){
-    return selectedDate===koreanToday();
-  }
-  function adjustmentButton(group,date){
-    if(!canAdjustToday() || !['eight','third','fixed'].includes(group))return '';
-    if(group==='fixed' && parseDate(date).getUTCDay()===6)return '';
-    const on=adjustedOn(group,date);
-    const label=on?TEXT.undoButton:(group==='eight'?TEXT.extraButton:TEXT.pauseButton);
-    const ico=on?'undo':(group==='eight'?'plus':'pause');
-    return `<button type="button" class="mini-toggle ${on?'active':''}" data-action="toggle-adjustment" data-group="${group}" aria-pressed="${on}" title="${e(label)}">${svg(ico,'xs')} ${e(label)}</button>`;
-  }
+  // 6-B. 메모장 참고: 오늘(특성만) / 전체(모음별 + 검색)
   function todayView(){
-    const date=selectedDate;
-    const nav=`<div class="date-row"><div class="date-nav"><button type="button" data-action="day-prev" aria-label="전날">${svg('chevl','sm')}</button><strong>${e(fmtDate(date))}</strong><button type="button" data-action="day-next" aria-label="다음날">${svg('chevr','sm')}</button></div><button type="button" class="text-link" data-action="day-reset">오늘로 돌아가기</button></div>`;
-    const cards=GROUP_ORDER.map(group=>{
-      const arts=personalisedArticles(group,date);
-      const pill=group==='fixed'?'16일 순환':group==='first'?'5일 단위':'매일 변경';
-      return `<section class="article-card"><div class="card-head"><div><h2>${e(groupLabel(group))}</h2><div class="muted">${e(sectionNote(group,date))}</div></div><div class="card-tools"><span class="pill">${pill}</span>${adjustmentButton(group,date)}</div></div>${browseArticleButtons(group,arts)}${arts.map(a=>articleHTML(a,group)).join('')||'<div class="empty">이 날짜에 표시할 글이 없습니다.</div>'}</section>`;
-    }).join('');
-    return nav+`<div class="section-stack">${cards}</div><div class="copy-row" style="margin-top:18px"><button class="light-btn" data-action="copy-today">${svg('copy','sm')} 오늘의 글 전체 복사</button></div>`;
+    const date=selectedDate,isToday=date===koreanToday();
+    const nav=`<div class="date-bar"><button type="button" class="date-step" data-action="day-prev" aria-label="전날">${svg('chevl','sm')}</button><button type="button" class="date-label" data-action="day-reset" aria-label="오늘로 돌아가기"><strong>${e(fmtDate(date))}</strong><small>${isToday?'오늘':'누르면 오늘로'}</small></button><button type="button" class="date-step" data-action="day-next" aria-label="다음날">${svg('chevr','sm')}</button></div>`;
+    const arts=todayArticles('first',date);
+    const pill=arts.length?`${arts[0].n}번 · ${rangeDays(date)}`:rangeDays(date);
+    const body=arts.map(a=>`<div class="body-text">${e(a.body)}</div>`).join('')||'<div class="empty">이 날짜에 표시할 글이 없습니다.</div>';
+    return nav+`<section class="article-card"><div class="card-head"><h2>${e(groupLabel('first'))}</h2><span class="pill">${e(pill)}</span></div>${body}</section>`;
   }
   function allView(){
-    const counts={first:4,eight:8,third:8,fixed:13};
-    const labels={first:TEXT.firstLabel,eight:TEXT.secondLabel,third:TEXT.thirdLabel,fixed:TEXT.fourthLabel};
-    const btns=[['all','모두 · 33'],...GROUP_ORDER.map(k=>[k,`${labels[k]} · ${counts[k]}`])]
-      .map(([key,label])=>`<button class="chip ${allFilter===key?'active':''}" data-action="filter" data-value="${key}">${e(label)}</button>`).join('');
-    const groups=GROUP_ORDER.filter(k=>allFilter==='all'||allFilter===k).map(k=>{
-      const articles=state.groups[k].articles;
-      const items=articles.map((a,i)=>`<div class="all-article"><div class="article-meta"><span class="article-number">${i+1}번</span>${k==='fixed'&&i===0?'<span class="anchor-badge">반복 등</span>':''}</div><div class="body-text">${e(a.body)}</div><div class="copy-row"><button class="copy-btn" data-action="copy-article" data-group="${k}" data-num="${i+1}">${svg('copy','xs')} 복사</button></div></div>`).join('');
-      const desc=k==='first'?'매월 1·6·11·16·21·26일 전환':k==='fixed'?'토요일 제외 · 1번 반복 순환':'8말씀이 매일 순환';
-      return `<section class="all-group"><div class="all-heading"><h2>${e(groupLabel(k))}</h2><span class="muted">${articles.length}말씀</span></div><div class="all-desc">${e(desc)}</div><div class="all-items">${items}</div></section>`;
+    return `<label class="search-box">${svg('search','sm')}<input id="article-search" type="search" value="${e(searchQuery)}" placeholder="${e(TEXT.searchPlaceholder)}" aria-label="${e(TEXT.searchPlaceholder)}" autocomplete="off"></label><div id="all-results">${allResults()}</div>`;
+  }
+  function allResults(){return searchQuery.trim()?searchResults():groupList();}
+  function groupList(){
+    const chips=GROUP_ORDER.map(k=>`<button type="button" class="chip ${allFilter===k?'active':''}" data-action="filter" data-value="${k}" aria-pressed="${allFilter===k}">${e(groupLabel(k))} ${state.groups[k].articles.length}</button>`).join('');
+    const today=todayArticles(allFilter,koreanToday()).map(a=>a.n);
+    const items=state.groups[allFilter].articles.map((a,i)=>{
+      const on=today.includes(i+1);
+      return `<section class="all-article ${on?'is-today':''}" id="art-${allFilter}-${i+1}"><div class="article-meta"><span class="article-number">${i+1}번</span>${on?'<span class="today-badge">오늘</span>':''}</div><div class="body-text">${e(a.body)}</div></section>`;
     }).join('');
-    return `<div class="all-top"><span class="muted">등록된 글 33개 · 원문 전체 보기</span><button class="light-btn" data-action="copy-all">${svg('copy','xs')} 전체 복사</button></div><div class="chip-row">${btns}</div>${groups}`;
+    return `<div class="chip-row">${chips}</div><div class="all-desc">${e(GROUP_DESC[allFilter])}</div><div class="all-items">${items}</div>`;
+  }
+  // 띄어쓰기를 무시하고 찾습니다. 예: '은혜로' 검색 시 '은혜 로'도 찾음
+  function searchPattern(q){
+    const chars=[...q.replace(/\s+/g,'')].map(c=>c.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'));
+    return chars.length?new RegExp(chars.join('\\s*'),'gi'):null;
+  }
+  function highlight(text,re){
+    let out='',last=0;re.lastIndex=0;let m;
+    while((m=re.exec(text))){if(!m[0].length){re.lastIndex++;continue;}out+=e(text.slice(last,m.index))+'<mark>'+e(m[0])+'</mark>';last=m.index+m[0].length;}
+    return out+e(text.slice(last));
+  }
+  function searchResults(){
+    const re=searchPattern(searchQuery);
+    if(!re)return '';
+    const found=[];
+    for(const k of GROUP_ORDER)state.groups[k].articles.forEach((a,i)=>{
+      re.lastIndex=0;const m=re.exec(a.body||'');
+      if(!m)return;
+      const from=Math.max(0,m.index-40),to=Math.min(a.body.length,m.index+m[0].length+60);
+      const snippet=(from>0?'…':'')+a.body.slice(from,to).replace(/\s+/g,' ')+(to<a.body.length?'…':'');
+      found.push({k,n:i+1,snippet});
+    });
+    const head=`<div class="search-count">'${e(searchQuery.trim())}'가 들어간 글 <b>${found.length}개</b></div>`;
+    if(!found.length)return head+'<div class="empty">찾은 글이 없어요.</div>';
+    return head+`<div class="search-list">${found.map(f=>`<button type="button" class="search-item" data-action="open-result" data-group="${f.k}" data-num="${f.n}"><span class="article-meta"><span class="group-tag">${e(groupLabel(f.k))}</span><span class="article-number">${f.n}번</span></span><span class="body-text">${highlight(f.snippet,searchPattern(searchQuery))}</span></button>`).join('')}</div>`;
   }
   function readPage(){
-    return shell(`<button class="back" type="button" data-action="home">${svg('left','sm')} 처음으로</button><div class="read-container"><section class="read-hero"><div class="eyebrow">${e(TEXT.libraryEyebrow)}</div><div class="read-heading"><h1>${e(TEXT.libraryTitle)}</h1>${numberPicker()}</div><p class="subtitle">${e(TEXT.librarySubtitle)}</p></section><div class="seg" role="tablist"><button type="button" role="tab" aria-selected="${activeReadTab==='today'}" class="${activeReadTab==='today'?'active':''}" data-action="read-tab" data-value="today">${e(TEXT.todayTab)}</button><button type="button" role="tab" aria-selected="${activeReadTab==='all'}" class="${activeReadTab==='all'?'active':''}" data-action="read-tab" data-value="all">${e(TEXT.allTab)}</button></div>${activeReadTab==='today'?todayView():allView()}</div>`);
+    return `<main class="app app-read"><div class="read-top"><button class="back-icon" type="button" data-action="home" aria-label="처음으로">${svg('chevl')}</button><h1>${e(TEXT.libraryTitle)}</h1></div><div class="read-container"><div class="seg" role="tablist"><button type="button" role="tab" aria-selected="${activeReadTab==='today'}" class="${activeReadTab==='today'?'active':''}" data-action="read-tab" data-value="today">${e(TEXT.todayTab)}</button><button type="button" role="tab" aria-selected="${activeReadTab==='all'}" class="${activeReadTab==='all'?'active':''}" data-action="read-tab" data-value="all">${e(TEXT.allTab)}</button></div>${activeReadTab==='today'?todayView():allView()}</div></main>`;
   }
   // 6-C. 관리자 화면 (링크 · 글 · 규칙)
   function adminNav(){
@@ -492,8 +437,8 @@
       <p class="icon-picker-hint">아이콘을 고르면 미리보기가 바뀝니다. 적용하려면 아래의 <b>링크 저장</b>을 눌러주세요.</p></section>`;
   }
   function linkAdmin(){
-    const rows=state.links.map((link,i)=>`<div class="admin-link-row" data-link-row="${i}"><button type="button" class="link-icon-trigger ${iconEditing===i?'is-active':''}" data-action="icon-open" data-idx="${i}" aria-label="${e(link.name)} 아이콘 변경" title="아이콘 변경">${tileIcon(link,'sm')}</button><input class="input" data-kind="name" value="${e(link.name)}" placeholder="표시할 이름" aria-label="링크 이름"><input class="input link-url" data-kind="url" value="${e(link.url)}" placeholder="https://..." aria-label="연결 주소"><div class="mini-actions"><button data-action="link-up" data-idx="${i}" title="위로 이동" aria-label="위로 이동">${svg('chevl','xs')}</button><button data-action="link-down" data-idx="${i}" title="아래로 이동" aria-label="아래로 이동">${svg('chevr','xs')}</button><button data-action="link-delete" data-idx="${i}" title="삭제" aria-label="삭제">${svg('trash','xs')}</button></div></div>`).join('');
-    return `<div class="admin-panel"><h2 class="panel-title">바로가기 편집</h2><p class="panel-sub">이름·주소·아이콘을 수정할 수 있어요. 각 항목 왼쪽 <b>아이콘 버튼</b>을 누르면 다른 그림으로 변경할 수 있습니다.</p>${rows||'<p class="hint">등록된 링크가 없습니다.</p>'}<div class="feature-icon-admin"><button type="button" class="link-icon-trigger ${iconEditing===-2?'is-active':''}" data-action="icon-feature" aria-label="글 모음 아이콘 변경" title="아이콘 변경">${tileIcon({icon:state.featureIcon,image:state.featureImage},'sm')}</button><div><strong>${e(TEXT.libraryTile)}</strong><span>내부 페이지로 연결되는 타일</span></div></div>${iconPicker()}<button class="secondary-btn" data-action="link-add">${svg('plus','sm')} 링크 추가</button><div class="savebar"><button class="primary-btn" data-action="save-links">${svg('check','sm')} 링크 저장</button></div></div>`;
+    const rows=state.links.map((link,i)=>`<div class="admin-link-row" data-link-row="${i}"><button type="button" class="drag-handle" data-drag-handle="${i}" aria-label="${e(link.name)} 순서 옮기기 (위아래 화살표 키로도 이동)" title="끌어서 순서 바꾸기">${svg('grip','sm')}</button><button type="button" class="link-icon-trigger ${iconEditing===i?'is-active':''}" data-action="icon-open" data-idx="${i}" aria-label="${e(link.name)} 아이콘 변경" title="아이콘 변경">${tileIcon(link,'sm')}</button><input class="input" data-kind="name" value="${e(link.name)}" placeholder="표시할 이름" aria-label="링크 이름"><input class="input link-url" data-kind="url" value="${e(link.url)}" placeholder="https://..." aria-label="연결 주소"><div class="mini-actions"><button type="button" data-action="link-delete" data-idx="${i}" title="삭제" aria-label="삭제">${svg('trash','xs')}</button></div></div>`).join('');
+    return `<div class="admin-panel"><h2 class="panel-title">바로가기 편집</h2><p class="panel-sub">왼쪽 손잡이를 잡고 끌어서 순서를 바꿔요. 아이콘 버튼을 누르면 다른 그림으로 바꿀 수 있어요.</p><div class="link-list">${rows||'<p class="hint">등록된 링크가 없습니다.</p>'}</div><div class="feature-icon-admin"><button type="button" class="link-icon-trigger ${iconEditing===-2?'is-active':''}" data-action="icon-feature" aria-label="메모장 참고 아이콘 변경" title="아이콘 변경">${tileIcon({icon:state.featureIcon,image:state.featureImage},'sm')}</button><div><strong>${e(TEXT.libraryTile)}</strong><span>첫 화면 맨 아래에 따로 표시되는 타일</span></div></div>${iconPicker()}<button class="secondary-btn" data-action="link-add">${svg('plus','sm')} 링크 추가</button><div class="savebar"><button class="primary-btn" data-action="save-links">${svg('check','sm')} 링크 저장</button></div></div>`;
   }
   function articleAdmin(){
     const grp=state.groups[editGroup];
@@ -506,10 +451,10 @@
   }
   function ruleAdmin(){
     const r=state.rules;
-    return `<div class="admin-panel"><h2 class="panel-title">글이 바뀌는 기준</h2><p class="panel-sub">기준일과 모음 이름을 수정할 수 있어요. +1 추가와 하루 정지는 오늘의 글에서 바로 누르면 됩니다.</p>
+    return `<div class="admin-panel"><h2 class="panel-title">글이 바뀌는 기준</h2><p class="panel-sub">기준일과 모음 이름을 수정할 수 있어요.</p>
       <section class="rule-card"><h3>${e(TEXT.firstLabel)} · 4말씀</h3><p>매월 1~5일, 6~10일, 11~15일, 16~20일, 21~25일, 26~말일. 31일은 마지막 글을 유지합니다.</p><div class="field"><label for="first-group-name">모음 이름</label>${input('first-group-name',groupLabel('first'))}</div><div class="field"><label for="first-mode">다음 달로 넘어갈 때</label><select id="first-mode" class="select"><option value="restart" ${r.firstMode==='restart'?'selected':''}>매달 1번 글부터 다시 시작</option><option value="continuous" ${r.firstMode==='continuous'?'selected':''}>다음 달에도 4개 글의 순서 이어가기</option></select></div><div class="field"><label for="first-anchor">이어가기 방식의 기준일</label>${input('first-anchor',r.firstAnchor,'date')}</div></section>
-      <section class="rule-card"><h3>${e(TEXT.secondLabel)} · 8말씀</h3><p>하루에 하나씩 순환. +1 추가를 누른 날은 두 말씀을 보여주고 이후 순환이 한 칸 빨라집니다.</p><div class="field"><label for="eight-group-name">모음 이름</label>${input('eight-group-name',groupLabel('eight'))}</div><div class="field"><label for="eight-anchor">1번 글을 표시할 기준일</label>${input('eight-anchor',r.eightAnchor,'date')}</div></section>
-      <section class="rule-card"><h3>${e(TEXT.thirdLabel)} · 8말씀</h3><p>하루에 하나씩 순환. 하루 정지를 누른 날은 오늘과 다음 날 똑같이 보여요.</p><div class="field"><label for="third-group-name">모음 이름</label>${input('third-group-name',groupLabel('third'))}</div><div class="field"><label for="third-anchor">1번 글을 표시할 기준일</label>${input('third-anchor',r.thirdAnchor,'date')}</div></section>
+      <section class="rule-card"><h3>${e(TEXT.secondLabel)} · 8말씀</h3><p>하루에 하나씩 순환합니다.</p><div class="field"><label for="eight-group-name">모음 이름</label>${input('eight-group-name',groupLabel('eight'))}</div><div class="field"><label for="eight-anchor">1번 글을 표시할 기준일</label>${input('eight-anchor',r.eightAnchor,'date')}</div></section>
+      <section class="rule-card"><h3>${e(TEXT.thirdLabel)} · 8말씀</h3><p>하루에 하나씩 순환합니다.</p><div class="field"><label for="third-group-name">모음 이름</label>${input('third-group-name',groupLabel('third'))}</div><div class="field"><label for="third-anchor">1번 글을 표시할 기준일</label>${input('third-anchor',r.thirdAnchor,'date')}</div></section>
       <section class="rule-card"><h3>${e(TEXT.fourthLabel)} · 13말씀</h3><p>토요일은 제외 1번 반복 순환</p><div class="field"><label for="fixed-group-name">모음 이름</label>${input('fixed-group-name',groupLabel('fixed'))}</div><div class="field"><label for="fixed-anchor">2번 글을 표시할 기준일</label>${input('fixed-anchor',r.fixedAnchor,'date')}</div></section>
       <div class="savebar"><button class="primary-btn" data-action="save-rules">${svg('check','sm')} 규칙 저장</button></div></div>`;
   }
@@ -537,10 +482,6 @@
   function nav(page){location.hash=page===''?'#/':'#/'+page;render();window.scrollTo({top:0,behavior:'instant'});}
   function toast(s){const node=document.getElementById('toast');node.textContent=s;node.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>node.classList.remove('show'),3200);}
   function validUrl(u){try{const z=new URL(u);return ['https:','http:'].includes(z.protocol)?z.href:null;}catch(_){return null;}}
-  function copyText(t){if(navigator.clipboard && window.isSecureContext){return navigator.clipboard.writeText(t).then(()=>toast('복사했어요.')).catch(()=>fallbackCopy(t));}return Promise.resolve(fallbackCopy(t));}
-  function fallbackCopy(t){let el=document.createElement('textarea');el.value=t;el.style.cssText='position:fixed;left:-9999px;top:0';document.body.appendChild(el);el.select();try{document.execCommand('copy');toast('복사했어요.');}catch(_){toast('복사할 수 없습니다. 브라우저 권한을 확인해 주세요.');}el.remove();}
-  function getCopyArticle(k,n){const x=state.groups[k]?.articles[n-1];return x?x.body:'';}
-  function getAllText(groups){return groups.map(k=>`${state.groups[k].title}\n\n${state.groups[k].articles.map((a,i)=>getCopyArticle(k,i+1)).join('\n\n──────────\n\n')}`).join('\n\n════════════════\n\n');}
   function captureLinks(){state.links=[...ROOT.querySelectorAll('[data-link-row]')].map((r,i)=>({name:r.querySelector('[data-kind="name"]').value.trim()||'이름 없는 링크',url:r.querySelector('[data-kind="url"]').value.trim(),icon:state.links[i]?.icon||'folder',image:state.links[i]?.image||''}));}
   function captureArticle(){
     const body=ROOT.querySelector('#article-body');
@@ -639,24 +580,17 @@
       if(a==='home')return nav('');if(a==='read')return nav('read');if(a==='admin')return nav('admin');
       if(a==='missing-link')return toast('아직 주소가 등록되지 않았어요. 관리자에서 링크를 입력해 주세요.');
       if(a==='read-tab'){activeReadTab=v;render();return;}
-      if(a==='day-prev'){selectedDate=addDays(selectedDate,-1);browseOffsets.eight=0;browseOffsets.third=0;render();return;}
-      if(a==='day-next'){selectedDate=addDays(selectedDate,1);browseOffsets.eight=0;browseOffsets.third=0;render();return;}
-      if(a==='day-reset'){selectedDate=koreanToday();browseOffsets.eight=0;browseOffsets.third=0;render();return;}
-      if(a==='browse-article'){
-        if(!['eight','third'].includes(g))return;
-        const delta=Number(el.dataset.delta);
-        if(![-1,1].includes(delta))return;
-        browseOffsets[g]=mod(browseOffsets[g]+delta,8);
-        render();return;
+      if(a==='day-prev'){selectedDate=addDays(selectedDate,-1);render();return;}
+      if(a==='day-next'){selectedDate=addDays(selectedDate,1);render();return;}
+      if(a==='day-reset'){selectedDate=koreanToday();render();return;}
+      if(a==='filter'){if(!GROUP_ORDER.includes(v))return;allFilter=v;render();return;}
+      if(a==='open-result'){
+        if(!GROUP_ORDER.includes(g))return;
+        allFilter=g;searchQuery='';render();
+        const target=document.getElementById(`art-${g}-${n}`);
+        if(target){target.scrollIntoView({block:'center'});target.classList.add('flash');setTimeout(()=>target.classList.remove('flash'),1600);}
+        return;
       }
-      if(a==='browse-reset'){
-        if(!['eight','third'].includes(g))return;
-        browseOffsets[g]=0;render();return;
-      }
-      if(a==='filter'){allFilter=v;render();return;}
-      if(a==='copy-article')return copyText(getCopyArticle(g,n));
-      if(a==='copy-today')return copyText(GROUP_ORDER.map(k=>`${groupLabel(k)}\n\n${personalisedArticles(k,selectedDate,{preview:false}).map(x=>x.body).join('\n\n')}`).join('\n\n──────────────\n\n'));
-      if(a==='copy-all')return copyText(getAllText(GROUP_ORDER.filter(k=>allFilter==='all'||allFilter===k)));
       if(a==='admin-tab'){captureAdmin();adminTab=v;render();return;}
       if(a==='icon-open'){captureLinks();iconEditing=iconEditing===idx?-1:idx;render();return;}
       if(a==='icon-feature'){captureLinks();iconEditing=iconEditing===-2?-1:-2;render();return;}
@@ -677,54 +611,16 @@
       }
       if(a==='link-add'){captureLinks();if(state.links.length>=40)return toast('링크는 최대 40개까지 등록할 수 있어요.');state.links.push({name:'새 링크',url:'',icon:'folder',image:''});iconEditing=-1;render();return;}
       if(a==='link-delete'){captureLinks();state.links.splice(idx,1);iconEditing=-1;render();return;}
-      if(a==='link-up'||a==='link-down'){captureLinks();const target=idx+(a==='link-up'?-1:1);if(target>=0&&target<state.links.length)[state.links[idx],state.links[target]]=[state.links[target],state.links[idx]];iconEditing=-1;render();return;}
       if(a==='save-links'){captureLinks();if(state.links.some(l=>l.url&&!validUrl(l.url)))return toast('링크 주소는 https:// 또는 http://로 시작해야 해요.');await persist();return;}
       if(a==='edit-group'){captureArticle();editGroup=v;editNumber=1;render();return;}
       if(a==='edit-number'){captureArticle();editNumber=Number(v);render();return;}
       if(a==='save-article'){captureArticle();await persist();render();return;}
       if(a==='save-rules'){captureRules();await persist();render();return;}
-      if(a==='toggle-adjustment'){
-        if(busy)return;
-        if(selectedDate!==koreanToday())return toast('조정 버튼은 오늘 날짜에만 사용할 수 있어요.');
-        if(remote && !session?.access_token)return toast('관리자 로그인이 필요해요.');
-        if(!['eight','third','fixed'].includes(g))return;
-        if(g==='fixed' && parseDate(koreanToday()).getUTCDay()===6)return;
-        if(remote){
-          try{const rows=await api('/rest/v1/app_state?select=content&id=eq.main');
-            if(Array.isArray(rows) && rows[0]?.content)state=normalise(rows[0].content);
-          }catch(_){return toast('최신 순환 상태를 읽지 못했어요. 다시 시도해 주세요.');}
-        }
-        const field=g==='eight'?'extraDays':g==='third'?'pauseDays':'fixedPauseDays';
-        const date=koreanToday();
-        const previous=[...state.adjustments[field]];
-        state.adjustments[field]=previous.includes(date)
-          ? previous.filter(d=>d!==date)
-          : [...previous,date].sort();
-        // 서버 저장 실패 시 화면/순환이 잘못 바뀌지 않도록 원래대로 되돌립니다.
-        const ok=await persist();
-        if(!ok)state.adjustments[field]=previous;
-        render();return;
-      }
       if(a==='logout'){session=null;sessionStorage.removeItem(SESSION_KEY);toast('로그아웃했어요.');render();return;}
     }catch(err){toast(err.message||'처리 중 오류가 발생했어요.');console.warn(err);}
   }
   ROOT.addEventListener('click',ev=>{const el=ev.target.closest('[data-action]');if(el){ev.preventDefault();void handleAction(el);}});
   ROOT.addEventListener('change',async ev=>{
-    if(ev.target.id==='my-number-select'){
-      const raw=ev.target.value;
-      const num=raw===''?null:Number(raw);
-      if(num!==null && !NUMBER_OPTIONS.includes(num))return;
-      myNumber=num;
-      browseOffsets.eight=0;
-      browseOffsets.third=0;
-      try{
-        if(myNumber===null)localStorage.removeItem(MY_NUMBER_KEY);
-        else localStorage.setItem(MY_NUMBER_KEY,formatMyNumber(myNumber));
-      }catch(_){toast('이 브라우저에서 번호를 저장할 수 없어요.');}
-      render();
-      toast(myNumber===null?'번호 선택을 해제했어요.':`${formatMyNumber(myNumber)}번으로 표시해요.`);
-      return;
-    }
     if(ev.target.id!=='tile-icon-file')return;
     const file=ev.target.files?.[0];if(!file||iconEditing===-1)return;
     const targetIndex=iconEditing;
@@ -741,6 +637,57 @@
     }catch(err){toast(err.message||'이미지를 처리할 수 없어요.');ev.target.disabled=false;ev.target.value='';}
   });
   ROOT.addEventListener('submit',ev=>{if(ev.target.id==='login-form'){ev.preventDefault();void login();}});
+  // 검색: 입력창은 그대로 두고 결과 부분만 다시 그려서 입력이 끊기지 않게 합니다.
+  ROOT.addEventListener('input',ev=>{
+    if(ev.target.id!=='article-search')return;
+    searchQuery=ev.target.value.slice(0,100);
+    const box=document.getElementById('all-results');if(box)box.innerHTML=allResults();
+  });
+
+  // =============================================================
+  // [9. 링크 순서 바꾸기] 손잡이를 끌거나, 손잡이에서 ↑↓ 키
+  // =============================================================
+  function applyLinkOrder(order){
+    state.links=order.map(i=>state.links[i]);
+    iconEditing=-1;render();
+  }
+  ROOT.addEventListener('keydown',ev=>{
+    const handle=ev.target.closest?.('[data-drag-handle]');
+    if(!handle || !['ArrowUp','ArrowDown'].includes(ev.key))return;
+    ev.preventDefault();
+    captureLinks();
+    const from=Number(handle.dataset.dragHandle),to=from+(ev.key==='ArrowUp'?-1:1);
+    if(to<0||to>=state.links.length)return;
+    const order=state.links.map((_,i)=>i);[order[from],order[to]]=[order[to],order[from]];
+    applyLinkOrder(order);
+    ROOT.querySelector(`[data-drag-handle="${to}"]`)?.focus();
+  });
+  let drag=null;
+  ROOT.addEventListener('pointerdown',ev=>{
+    const handle=ev.target.closest('[data-drag-handle]');
+    if(!handle || (ev.pointerType==='mouse' && ev.button!==0))return;
+    ev.preventDefault();
+    captureLinks(); // 끌기 전에 입력 중인 이름·주소를 먼저 담아 둡니다.
+    const row=handle.closest('[data-link-row]'),list=row.parentElement;
+    drag={row,list,pointerId:ev.pointerId};
+    row.classList.add('dragging');
+  });
+  window.addEventListener('pointermove',ev=>{
+    if(!drag || ev.pointerId!==drag.pointerId)return;
+    ev.preventDefault();
+    const others=[...drag.list.querySelectorAll('[data-link-row]')].filter(r=>r!==drag.row);
+    const before=others.find(r=>{const b=r.getBoundingClientRect();return ev.clientY<b.top+b.height/2;});
+    if(before){if(drag.row.nextElementSibling!==before)drag.list.insertBefore(drag.row,before);}
+    else if(drag.list.lastElementChild!==drag.row)drag.list.appendChild(drag.row);
+  });
+  function endDrag(ev){
+    if(!drag || ev.pointerId!==drag.pointerId)return;
+    const order=[...drag.list.querySelectorAll('[data-link-row]')].map(r=>Number(r.dataset.linkRow));
+    drag.row.classList.remove('dragging');drag=null;
+    if(order.some((v,i)=>v!==i))applyLinkOrder(order);
+  }
+  window.addEventListener('pointerup',endDrag);
+  window.addEventListener('pointercancel',endDrag);
   window.addEventListener('hashchange',()=>{render();window.scrollTo(0,0);});
   async function boot(){
     // Supabase 연결 시에는 로컬 기본/예시 데이터를 먼저 표시하지 않습니다.
@@ -755,5 +702,5 @@
   }
   boot();
   // 개발 확인용: 날짜별로 표시할 글 번호 확인
-  window.HubDebug={getState:()=>structuredClone(state),showFor:(date)=>Object.fromEntries(GROUP_ORDER.map(k=>[k,personalisedArticles(k,date,{preview:false}).map(a=>a.n)])),getRemoteStatus:()=>remoteStatus};
+  window.HubDebug={getState:()=>structuredClone(state),showFor:(date)=>Object.fromEntries(GROUP_ORDER.map(k=>[k,todayArticles(k,date).map(a=>a.n)])),getRemoteStatus:()=>remoteStatus};
 })();
