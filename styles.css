@@ -214,3 +214,4 @@ a.saved-link:hover .saved-title{text-decoration:underline;text-underline-offset:
 .text-danger{min-height:36px;padding:0 8px;border-radius:8px;color:#a1453d;font-size:12px;font-weight:700}
 .text-danger:hover{background:#fbefed}
 .number-pills .add-article{width:auto;white-space:nowrap;background:none}
+.saved-title.finding{color:#6f7a72;font-weight:600}

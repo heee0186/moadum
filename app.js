@@ -632,7 +632,22 @@
     if(!url && found)url=found[0];
     if(found)text=text.replace(found[0],'').trim();
     if(!title)title=text;
+    // 제목 자리에 주소만 들어온 경우는 제목이 없는 것으로 봅니다.
+    if(/^https?:\/\/\S+$/.test(title))title='';
     return {id:null,title:title.slice(0,300),url:url.slice(0,2000),memo:''};
+  }
+  // 주소만 있을 때 서버(Supabase 함수)에서 페이지 제목을 찾아 옵니다. 못 찾으면 ''.
+  async function fetchTitle(url){
+    if(!remote || !validUrl(url))return '';
+    try{const r=await api('/functions/v1/moadum-link-title','POST',{url},true);return String(r?.title||'').slice(0,300);}
+    catch(err){console.warn('제목 찾기 실패:',err);return '';}
+  }
+  // 저장한 뒤 제목이 비어 있으면 찾아서 채워 넣습니다.
+  async function fillTitle(item){
+    if(item.title || !item.id || !item.url)return '';
+    const title=await fetchTitle(item.url);
+    if(title){try{await writeSaved({id:item.id,title,url:item.url,memo:item.memo||''});}catch(err){console.warn(err);return '';}}
+    return title;
   }
   function sourceName(url){
     let host='';try{host=new URL(url).hostname.replace(/^www\.|^m\./,'');}catch(_){return '';}
@@ -688,7 +703,7 @@
       else return toast('주소는 https://로 시작해야 해요.');
     }
     if(busy)return;busy=true;
-    try{await writeSaved(item);draft=null;toast(item.id?'수정했어요.':'저장했어요.');nav('saved');}
+    try{const made=await writeSaved(item);draft=null;toast(item.id?'수정했어요.':'저장했어요.');nav('saved');if(made&&!item.title)void fillTitle({...made});}
     catch(err){toast('저장하지 못했어요: '+err.message);}
     finally{busy=false;}
   }
@@ -698,8 +713,9 @@
     if(!quick || !['pending','error'].includes(quick.status) || !isAdmin())return;
     quick.status='saving';if(route()==='done')render();
     try{
-      const made=await writeSaved({id:null,title:quick.title||quick.url,url:quick.url,memo:''});
+      const made=await writeSaved({id:null,title:quick.title,url:quick.url,memo:''});
       quick.id=made?.id||null;quick.status='done';
+      if(!quick.title && quick.url){quick.finding=true;void fillTitle({id:quick.id,title:'',url:quick.url,memo:''}).then(t=>{if(!quick)return;quick.finding=false;if(t)quick.title=t;if(route()==='done')refreshDoneCard();});}
     }catch(err){quick.status='error';quick.error=err.message;console.warn(err);}
     if(route()==='done')render();
   }
@@ -712,13 +728,27 @@
       return `<main class="app app-read">${top}<section class="done-hero">${err?`<h1>저장하지 못했어요</h1><p class="hint">${e(quick.error||'연결 상태를 확인해 주세요.')}</p><button type="button" class="primary-btn" data-action="done-retry">다시 시도</button>`:`<span class="startup-spinner" aria-hidden="true"></span><h1>저장하는 중…</h1>`}</section></main>`;
     }
     const src=sourceName(quick.url);
-    return `<main class="app app-read">${top}<div class="read-container done-wrap"><section class="done-hero"><span class="done-check">${svg('check','lg')}</span><h1>저장했어요</h1></section><section class="saved-item done-card"><div class="saved-link"><span class="saved-meta">${src?`<span class="group-tag">${e(src)}</span>`:''}오늘</span><span class="saved-title">${e(quick.title||quick.url)}</span></div></section><form id="memo-form" class="field done-memo" novalidate><label for="done-memo">메모 <span class="optional">(적고 싶을 때만)</span></label><textarea id="done-memo" class="textarea memo" maxlength="2000" placeholder="안 적어도 이미 저장됐어요">${e(quick.memo||'')}</textarea><button type="submit" class="secondary-btn done-memo-btn">메모 저장</button></form><div class="done-actions"><button type="button" class="secondary-btn" data-action="done-list">보관함 보기</button><button type="button" class="primary-btn" data-action="done-close">닫기</button></div></div></main>`;
+    return `<main class="app app-read">${top}<div class="read-container done-wrap"><section class="done-hero"><span class="done-check">${svg('check','lg')}</span><h1>저장했어요</h1></section><section class="saved-item done-card"><div class="saved-link"><span class="saved-meta">${src?`<span class="group-tag">${e(src)}</span>`:''}오늘</span>${doneTitle()}</div></section><form id="memo-form" class="field done-memo" novalidate>${!quick.title&&!quick.finding?`<label for="done-title">제목 <span class="optional">(못 찾았어요. 적고 싶을 때만)</span></label><input id="done-title" class="input big" maxlength="300" placeholder="무엇인지 알아볼 수 있게">`:''}<label for="done-memo">메모 <span class="optional">(적고 싶을 때만)</span></label><textarea id="done-memo" class="textarea memo" maxlength="2000" placeholder="안 적어도 이미 저장됐어요">${e(quick.memo||'')}</textarea><button type="submit" class="secondary-btn done-memo-btn">저장</button></form><div class="done-actions"><button type="button" class="secondary-btn" data-action="done-list">보관함 보기</button><button type="button" class="primary-btn" data-action="done-close">닫기</button></div></div></main>`;
+  }
+  function doneTitle(){
+    if(quick.finding)return `<span class="saved-title finding">제목 찾는 중…</span><span class="saved-memo">${e(quick.url)}</span>`;
+    return quick.title?`<span class="saved-title">${e(quick.title)}</span>`:`<span class="saved-title">${e(quick.url)}</span>`;
+  }
+  function refreshDoneCard(){
+    // 메모를 적는 중일 수 있어서, 화면 전체가 아니라 필요한 부분만 바꿉니다.
+    const memo=ROOT.querySelector('#done-memo')?.value;
+    const focused=document.activeElement?.id;
+    render();
+    const box=ROOT.querySelector('#done-memo');if(box && memo!==undefined)box.value=memo;
+    if(focused)ROOT.querySelector('#'+focused)?.focus();
   }
   async function saveQuickMemo(){
     const memo=ROOT.querySelector('#done-memo')?.value.trim()||'';
+    const typedTitle=ROOT.querySelector('#done-title')?.value.trim()||'';
+    if(typedTitle)quick.title=typedTitle;
     if(!quick?.id)return toast('저장한 항목을 찾지 못했어요. 보관함에서 수정해 주세요.');
     if(busy)return;busy=true;
-    try{await writeSaved({id:quick.id,title:quick.title||quick.url,url:quick.url,memo});quick.memo=memo;toast('메모를 저장했어요.');}
+    try{await writeSaved({id:quick.id,title:quick.title,url:quick.url,memo});quick.memo=memo;toast('저장했어요.');if(typedTitle)render();}
     catch(err){toast('메모를 저장하지 못했어요: '+err.message);}
     finally{busy=false;}
   }
