@@ -194,3 +194,13 @@ a.saved-link:hover .saved-title{text-decoration:underline;text-underline-offset:
 .bookmarklet-card{margin-top:28px}
 .bookmarklet{display:inline-flex;align-items:center;gap:7px;padding:11px 15px;border-radius:11px;background:#547f60;color:#fff;font-size:13px;font-weight:700;cursor:grab}
 .bookmarklet:hover{background:#416e4f;color:#fff}
+.done-wrap{display:flex;flex-direction:column;gap:18px}
+.done-hero{display:flex;flex-direction:column;align-items:center;gap:12px;margin:18px 0 4px;text-align:center}
+.done-hero h1{margin:0;font-size:21px;letter-spacing:-.6px}
+.done-check{display:grid;place-items:center;width:64px;height:64px;border-radius:50%;background:#e3eee5;color:#3f6a4b}
+.done-check .icon{width:30px;height:30px;stroke-width:2}
+.done-card{padding:6px}
+.done-memo{margin:0}
+.done-memo-btn{align-self:flex-end;min-height:42px}
+.done-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:8px}
+.done-actions button{min-height:52px;font-size:14px}

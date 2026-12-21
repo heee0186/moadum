@@ -473,7 +473,7 @@
     const content={links:linkAdmin,articles:articleAdmin,rules:ruleAdmin}[adminTab]();
     return shell(`<button class="back" data-action="home">${svg('left','sm')} 처음으로</button><div class="admin-header"><h1>관리자 모드</h1><p class="hint">필요한 내용만 바꾸고 저장하면 됩니다.</p>${remote?`<button type="button" class="secondary-btn" data-action="logout">${svg('logout','xs')} 로그아웃</button>`:''}</div>${!remote?`<div class="notice"><strong>이 브라우저에서만 저장되는 시험용 모드</strong><br>${storageAvailable?'현재 편집 기능은 별도 로그인 없이 작동합니다. 공개 운영 전에 Supabase를 연결하면 로그인 관리자만 수정하고, 방문자는 읽기만 할 수 있습니다.':'지금은 브라우저가 저장을 차단했습니다. 파일을 로컬 웹서버로 실행하거나 Supabase를 연결해 주세요.'}</div>`:''}${adminNav()}${content}<div class="build-version">버전 ${e(APP_VERSION)}</div><div class="bottom-gap"></div>`);
   }
-  function route(){const path=location.hash.replace(/^#\/?/,'').split('?')[0];return ['read','admin','saved','save'].includes(path)?path:'home';}
+  function route(){const path=location.hash.replace(/^#\/?/,'').split('?')[0];return ['read','admin','saved','save','done'].includes(path)?path:'home';}
   // 서버 응답을 기다리는 동안 임시/예시 타일을 먼저 렌더링하지 않습니다.
   function render(){
     if(remote && initialLoad!=='ready'){
@@ -484,8 +484,8 @@
       return;
     }
     const r=route();
-    ROOT.innerHTML=({read:readPage,admin:adminPage,saved:savedPage,save:savePage}[r]||home)();
-    document.title=({read:TEXT.libraryTitle,admin:'관리자',saved:'나중에 볼 것',save:'나중에 볼 것에 저장'}[r]||TEXT.mainTitle)+' · '+TEXT.brand;
+    ROOT.innerHTML=({read:readPage,admin:adminPage,saved:savedPage,save:savePage,done:donePage}[r]||home)();
+    document.title=({read:TEXT.libraryTitle,admin:'관리자',saved:'나중에 볼 것',save:'나중에 볼 것에 저장',done:'저장했어요'}[r]||TEXT.mainTitle)+' · '+TEXT.brand;
   }
   function nav(page){location.hash=page===''?'#/':'#/'+page;render();window.scrollTo({top:0,behavior:'instant'});}
   function toast(s){const node=document.getElementById('toast');node.textContent=s;node.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>node.classList.remove('show'),3200);}
@@ -518,7 +518,7 @@
   function loadSession(){try{return JSON.parse(localStorage.getItem(SESSION_KEY)||sessionStorage.getItem(SESSION_KEY)||'null');}catch(_){return null;}}
   async function api(path,method='GET',data=null,authenticated=false){
     const base=cfg.supabaseUrl.replace(/\/$/,'');
-    const makeHeaders=()=>({'apikey':cfg.supabaseAnonKey,...(authenticated&&session?.access_token?{'Authorization':`Bearer ${session.access_token}`}:{}),'Content-Type':'application/json',...(method==='PATCH'?{'Prefer':'return=minimal'}:{})});
+    const makeHeaders=()=>({'apikey':cfg.supabaseAnonKey,...(authenticated&&session?.access_token?{'Authorization':`Bearer ${session.access_token}`}:{}),'Content-Type':'application/json',...(method==='PATCH'?{'Prefer':'return=minimal'}:method==='POST'&&path.startsWith('/rest/v1/moadum_saved_links')?{'Prefer':'return=representation'}:{})});
     let rsp=await fetch(base+path,{method,headers:makeHeaders(),body:data===null?undefined:JSON.stringify(data)});
     if(rsp.status===401&&authenticated&&session?.refresh_token){
       const refresh=await fetch(base+'/auth/v1/token?grant_type=refresh_token',{method:'POST',headers:{'apikey':cfg.supabaseAnonKey,'Content-Type':'application/json'},body:JSON.stringify({refresh_token:session.refresh_token})});
@@ -572,7 +572,7 @@
       session=await rsp.json();
       const allowed=await api('/rest/v1/rpc/is_site_admin','POST',{},true);
       if(allowed!==true){session=null;throw Error('이 계정에는 수정 권한이 없습니다.');}
-      saveSession(JSON.stringify(session));toast('관리자로 로그인했어요.');savedState='idle';render();void loadSaved();
+      saveSession(JSON.stringify(session));toast('관리자로 로그인했어요.');savedState='idle';render();void loadSaved();void runQuickSave();
     }catch(err){session=null;clearSession();toast(err.message);}
   }
   // =============================================================
@@ -598,17 +598,19 @@
     if(['home','saved'].includes(route()))render();
   }
   async function writeSaved(item){
+    let created=null;
     const row={title:item.title.slice(0,300),url:item.url.slice(0,2000),memo:item.memo.slice(0,2000)};
     if(remote){
       if(item.id)await api(`/rest/v1/moadum_saved_links?id=eq.${encodeURIComponent(item.id)}`,'PATCH',row,true);
-      else await api('/rest/v1/moadum_saved_links','POST',row,true);
+      else{const made=await api('/rest/v1/moadum_saved_links','POST',row,true);created=Array.isArray(made)?made[0]:made;}
     }else{
       const list=readLocalSaved();
       if(item.id){const x=list.find(r=>r.id===item.id);if(x)Object.assign(x,row,{updated_at:new Date().toISOString()});}
-      else list.unshift({id:String(Date.now()),...row,created_at:new Date().toISOString()});
+      else{created={id:String(Date.now()),...row,created_at:new Date().toISOString()};list.unshift(created);}
       localStorage.setItem(SAVED_LOCAL_KEY,JSON.stringify(list));
     }
-    await loadSaved();
+    void loadSaved();
+    return created;
   }
   async function deleteSaved(id){
     if(remote)await api(`/rest/v1/moadum_saved_links?id=eq.${encodeURIComponent(id)}`,'DELETE',null,true);
@@ -682,6 +684,41 @@
     catch(err){toast('저장하지 못했어요: '+err.message);}
     finally{busy=false;}
   }
+  // 공유(폰)나 즐겨찾기 버튼(PC)으로 열리면 누르자마자 바로 저장합니다. 메모는 나중에 선택.
+  let quick=null; // {title,url,status:'pending'|'saving'|'done'|'error',id,memo}
+  async function runQuickSave(){
+    if(!quick || !['pending','error'].includes(quick.status) || !isAdmin())return;
+    quick.status='saving';if(route()==='done')render();
+    try{
+      const made=await writeSaved({id:null,title:quick.title||quick.url,url:quick.url,memo:''});
+      quick.id=made?.id||null;quick.status='done';
+    }catch(err){quick.status='error';quick.error=err.message;console.warn(err);}
+    if(route()==='done')render();
+  }
+  function donePage(){
+    if(!quick)return savedPage();
+    if(!isAdmin())return loginPage('로그인하면 바로 저장돼요. 한 번 로그인하면 이 기기에서는 계속 유지돼요.');
+    const top=`<div class="read-top"><button class="back-icon" type="button" data-action="done-close" aria-label="닫기">${svg('close')}</button></div>`;
+    if(quick.status!=='done'){
+      const err=quick.status==='error';
+      return `<main class="app app-read">${top}<section class="done-hero">${err?`<h1>저장하지 못했어요</h1><p class="hint">${e(quick.error||'연결 상태를 확인해 주세요.')}</p><button type="button" class="primary-btn" data-action="done-retry">다시 시도</button>`:`<span class="startup-spinner" aria-hidden="true"></span><h1>저장하는 중…</h1>`}</section></main>`;
+    }
+    const src=sourceName(quick.url);
+    return `<main class="app app-read">${top}<div class="read-container done-wrap"><section class="done-hero"><span class="done-check">${svg('check','lg')}</span><h1>저장했어요</h1></section><section class="saved-item done-card"><div class="saved-link"><span class="saved-meta">${src?`<span class="group-tag">${e(src)}</span>`:''}오늘</span><span class="saved-title">${e(quick.title||quick.url)}</span></div></section><form id="memo-form" class="field done-memo" novalidate><label for="done-memo">메모 <span class="optional">(적고 싶을 때만)</span></label><textarea id="done-memo" class="textarea memo" maxlength="2000" placeholder="안 적어도 이미 저장됐어요">${e(quick.memo||'')}</textarea><button type="submit" class="secondary-btn done-memo-btn">메모 저장</button></form><div class="done-actions"><button type="button" class="secondary-btn" data-action="done-list">보관함 보기</button><button type="button" class="primary-btn" data-action="done-close">닫기</button></div></div></main>`;
+  }
+  async function saveQuickMemo(){
+    const memo=ROOT.querySelector('#done-memo')?.value.trim()||'';
+    if(!quick?.id)return toast('저장한 항목을 찾지 못했어요. 보관함에서 수정해 주세요.');
+    if(busy)return;busy=true;
+    try{await writeSaved({id:quick.id,title:quick.title||quick.url,url:quick.url,memo});quick.memo=memo;toast('메모를 저장했어요.');}
+    catch(err){toast('메모를 저장하지 못했어요: '+err.message);}
+    finally{busy=false;}
+  }
+  function closeDone(){
+    quick=null;
+    try{window.close();}catch(_){}
+    setTimeout(()=>{if(!window.closed)nav('');},150); // 창을 닫을 수 없으면 첫 화면으로
+  }
   function bookmarklet(){
     const target=location.origin+location.pathname;
     return `javascript:(()=>{window.open(${JSON.stringify(target)}+'?url='+encodeURIComponent(location.href)+'&title='+encodeURIComponent(document.title),'_blank')})()`;
@@ -703,6 +740,9 @@
       if(a==='day-prev'){selectedDate=addDays(selectedDate,-1);render();return;}
       if(a==='day-next'){selectedDate=addDays(selectedDate,1);render();return;}
       if(a==='day-reset'){selectedDate=koreanToday();render();return;}
+      if(a==='done-close'){closeDone();return;}
+      if(a==='done-list'){quick=null;return nav('saved');}
+      if(a==='done-retry'){await runQuickSave();return;}
       if(a==='saved-add'){draft={id:null,title:'',url:'',memo:''};savedMenu=null;return nav('save');}
       if(a==='save-cancel'){draft=null;return nav(isAdmin()?'saved':'');}
       if(a==='saved-retry'){await loadSaved();return;}
@@ -764,7 +804,7 @@
       render();toast('아이콘 미리보기가 변경됐어요. 링크 저장을 눌러주세요.');
     }catch(err){toast(err.message||'이미지를 처리할 수 없어요.');ev.target.disabled=false;ev.target.value='';}
   });
-  ROOT.addEventListener('submit',ev=>{if(ev.target.id==='login-form'){ev.preventDefault();void login();}if(ev.target.id==='save-form'){ev.preventDefault();void submitSave();}});
+  ROOT.addEventListener('submit',ev=>{if(ev.target.id==='login-form'){ev.preventDefault();void login();}if(ev.target.id==='save-form'){ev.preventDefault();void submitSave();}if(ev.target.id==='memo-form'){ev.preventDefault();void saveQuickMemo();}});
   // 검색: 입력창은 그대로 두고 결과 부분만 다시 그려서 입력이 끊기지 않게 합니다.
   ROOT.addEventListener('input',ev=>{
     if(ev.target.id==='saved-search'){
@@ -825,8 +865,9 @@
     // 폰 공유(또는 PC 즐겨찾기 버튼)로 열렸으면 저장 화면으로 보냅니다.
     const params=new URLSearchParams(location.search);
     if(['url','text','title'].some(k=>params.get(k))){
-      draft=fromShare(params);
-      history.replaceState(null,'',location.pathname+'#/save');
+      const got=fromShare(params);
+      quick={title:got.title,url:got.url,status:'pending',id:null,memo:''};
+      history.replaceState(null,'',location.pathname+'#/done');
     }
     // Supabase 연결 시에는 로컬 기본/예시 데이터를 먼저 표시하지 않습니다.
     state=remote?defaultState():loadLocal();
@@ -834,10 +875,10 @@
       session=loadSession();
       render(); // 로딩 화면만 표시
       await loadRemote(); // 서버 데이터 수신 후에 실제 앱 화면을 한 번만 표시
-      if(session?.access_token)void loadSaved();
+      if(session?.access_token){void loadSaved();void runQuickSave();}
     }else{
       render(); // 서버 연결 없는 로컬 체험판은 기존처럼 즉시 표시
-      void loadSaved();
+      void loadSaved();void runQuickSave();
     }
   }
   boot();
