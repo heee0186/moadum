@@ -377,7 +377,7 @@
       return cleanUrl?`<a class="tile" href="${e(cleanUrl)}" target="_blank" rel="noopener noreferrer" aria-label="${e(l.name)} 새 창으로 열기">${tileInner}</a>`:`<button class="tile" type="button" data-action="missing-link" data-idx="${i}" aria-label="${e(l.name)} 연결 주소 등록 안내">${tileInner}</button>`;
     }).join('');
     const feature=`<div class="feature-zone"><button class="feature-card" type="button" data-action="read"><span class="feature-icon">${tileIcon({icon:state.featureIcon,image:state.featureImage},'lg')}</span><span class="feature-title">${e(TEXT.libraryTile)}</span>${svg('right','sm')}</button></div>`;
-    return shell(`<section class="hero"><div class="eyebrow">${e(TEXT.mainEyebrow)}</div><h1>${e(TEXT.mainTitle)}</h1><p class="subtitle">${e(TEXT.mainSubtitle)}</p></section><div class="tiles">${tiles}</div>${feature}`,'app-home');
+    return shell(`<section class="hero"><h1>${e(TEXT.mainTitle)}</h1><p class="subtitle">${e(TEXT.mainSubtitle)}</p></section><div class="tiles">${tiles}</div>${feature}`,'app-home');
   }
   // =============================================================
   // [6. 화면 구성 (HTML)] 아래에서 페이지/카드의 배치를 생성합니다.
