@@ -162,3 +162,35 @@ mark{background:#f3e7a6;color:inherit;border-radius:3px;padding:0 2px}
   .link-list .admin-link-row .mini-actions{grid-column:4;grid-row:1}
   .app-read .chip{font-size:12px}
 }
+
+/* ===== 나중에 볼 것 ===== */
+.tile-inbox{border:1.5px solid #b9cdbc}
+.tile-inbox .tile-head{color:#4f7458}
+.tile-count{font-size:12px;font-weight:700;color:#4f6b57}
+.read-top-right{margin-left:auto}
+.add-btn{display:inline-flex;align-items:center;gap:5px;min-height:40px;padding:0 13px;border-radius:11px;background:#e3eee5;color:#35593f;font-size:13px;font-weight:700}
+.add-btn:hover{background:#d9e7dc}
+.saved-list{display:flex;flex-direction:column;gap:10px}
+.saved-item{display:flex;align-items:flex-start;gap:4px;background:#fff;border:1px solid #e8ebe8;border-radius:15px;padding:6px 6px 6px 0}
+.saved-link{flex:1;min-width:0;display:flex;flex-direction:column;gap:5px;padding:10px 4px 10px 16px;border-radius:12px;color:#222724}
+a.saved-link:hover .saved-title{text-decoration:underline;text-underline-offset:3px}
+.saved-meta{display:flex;align-items:center;gap:6px;font-size:11px;color:#6f7a72}
+.saved-title{font-size:15px;font-weight:650;line-height:1.45;overflow-wrap:anywhere}
+.saved-memo{font-size:13px;color:#4f5d53;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere}
+.saved-more{position:relative;flex:none}
+.more-btn{display:grid;place-items:center;width:44px;height:44px;border-radius:11px;color:#6f7a72}
+.more-btn:hover,.more-btn[aria-expanded="true"]{background:#eef2ee}
+.more-menu{position:absolute;right:4px;top:46px;z-index:5;min-width:120px;background:#fff;border:1px solid #e2e8e2;border-radius:12px;box-shadow:0 10px 26px #20332122;padding:5px;display:flex;flex-direction:column}
+.more-menu button{display:flex;align-items:center;gap:8px;min-height:42px;padding:0 12px;border-radius:9px;font-size:13px;color:#35453a;text-align:left}
+.more-menu button:hover{background:#f1f5f1}
+.more-menu .danger{color:#a1453d}
+.save-form{display:flex;flex-direction:column;gap:4px}
+.save-form .field label{font-size:12px}
+.save-form .optional{font-weight:500;color:#6f7a72}
+.input.big{height:48px;font-size:15px;border-radius:12px;padding:0 14px}
+.textarea.memo{min-height:110px;font-size:15px;line-height:1.6;border-radius:12px}
+.save-submit{width:100%;min-height:52px;font-size:15px;margin-top:12px}
+.inbox-note{display:flex;align-items:center;min-height:42px;padding:0 4px;font-size:12px;color:#6f7a72}
+.bookmarklet-card{margin-top:28px}
+.bookmarklet{display:inline-flex;align-items:center;gap:7px;padding:11px 15px;border-radius:11px;background:#547f60;color:#fff;font-size:13px;font-weight:700;cursor:grab}
+.bookmarklet:hover{background:#416e4f;color:#fff}

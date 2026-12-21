@@ -38,7 +38,7 @@
   // =============================================================
   // [2. 앱 기본 설정] 이하 일반적으로 수정할 필요 없음
   // =============================================================
-  const APP_VERSION = '2026.12.21-개편';
+  const APP_VERSION = '2026.12.21-나중에볼것';
   const ROOT = document.getElementById('app');
   const KEY = 'my-simple-hub-v1'; // 기존 로컬 데이터와 호환
   const SESSION_KEY = 'my-simple-hub-session';
@@ -109,6 +109,7 @@
     pause: '<path d="M8 5v14M16 5v14"/>',
     undo: '<path d="M9 9H4V4M4 9a8 8 0 1 1-.1 5"/>',
     plus: '<path d="M12 5v14M5 12h14"/>',
+    more: '<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',
     grip: '<circle cx="9" cy="6" r="1"/><circle cx="15" cy="6" r="1"/><circle cx="9" cy="12" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="9" cy="18" r="1"/><circle cx="15" cy="18" r="1"/>',
     down: '<path d="m6 9 6 6 6-6"/>',
     trash: '<path d="M3 6h18M8 6V4h8v2m3 0-1 14H6L5 6m5 4v6m4-6v6"/>',
@@ -214,6 +215,7 @@
       featureIcon:'book',featureImage:'',
       links:[
         {name:'Zoom',url:'',icon:'video',image:''},
+        {name:'나중에 볼 것',url:'',icon:'bookmark',image:'',kind:'inbox'},
         {name:'자료실',url:'',icon:'folder',image:''},
         {name:'경전검색',url:'',icon:'search',image:''},
         {name:'모아보기',url:'',icon:'layers',image:''},
@@ -245,9 +247,14 @@
         name:String(x?.name||'새 링크').slice(0,150),
         url:String(x?.url||'').slice(0,2000),
         icon:SYMBOLS[x?.icon]?x.icon:'folder',
-        image:isIconImage(x?.image)?x.image:''
+        image:isIconImage(x?.image)?x.image:'',
+        ...(x?.kind==='inbox'?{kind:'inbox',url:''}:{})
       }));
     }
+    // '나중에 볼 것' 타일은 하나만 둡니다. 없으면 두 번째 칸에 넣어요.
+    const inboxAt=def.links.findIndex(l=>l.kind==='inbox');
+    def.links=def.links.filter((l,i)=>l.kind!=='inbox'||i===inboxAt);
+    if(inboxAt<0)def.links.splice(Math.min(1,def.links.length),0,{name:'나중에 볼 것',url:'',icon:'bookmark',image:'',kind:'inbox'});
 
     for(const key of GROUP_ORDER){
       const g=incoming.groups?.[key];
@@ -360,6 +367,11 @@
   }
   function home(){
     const tiles=state.links.map((l,i)=>{
+      if(l.kind==='inbox'){
+        if(!isAdmin())return '';
+        const count=savedState==='ready'?savedLinks.length:'';
+        return `<a class="tile tile-inbox" href="#/saved" aria-label="${e(l.name)} 보관함 열기"><span class="tile-head">${tileIcon(l,'lg')}<span class="tile-count">${count}</span></span><span class="tile-title">${e(l.name)}</span></a>`;
+      }
       const tileInner=`<span class="tile-head">${tileIcon(l,'lg')}${svg('up','sm')}</span><span class="tile-title">${e(l.name)}</span>`;
       const cleanUrl=validUrl(l.url);
       return cleanUrl?`<a class="tile" href="${e(cleanUrl)}" target="_blank" rel="noopener noreferrer" aria-label="${e(l.name)} 새 창으로 열기">${tileInner}</a>`:`<button class="tile" type="button" data-action="missing-link" data-idx="${i}" aria-label="${e(l.name)} 연결 주소 등록 안내">${tileInner}</button>`;
@@ -434,8 +446,8 @@
       <p class="icon-picker-hint">아이콘을 고르면 미리보기가 바뀝니다. 적용하려면 아래의 <b>링크 저장</b>을 눌러주세요.</p></section>`;
   }
   function linkAdmin(){
-    const rows=state.links.map((link,i)=>`<div class="admin-link-row" data-link-row="${i}"><button type="button" class="drag-handle" data-drag-handle="${i}" aria-label="${e(link.name)} 순서 옮기기 (위아래 화살표 키로도 이동)" title="끌어서 순서 바꾸기">${svg('grip','sm')}</button><button type="button" class="link-icon-trigger ${iconEditing===i?'is-active':''}" data-action="icon-open" data-idx="${i}" aria-label="${e(link.name)} 아이콘 변경" title="아이콘 변경">${tileIcon(link,'sm')}</button><input class="input" data-kind="name" value="${e(link.name)}" placeholder="표시할 이름" aria-label="링크 이름"><input class="input link-url" data-kind="url" value="${e(link.url)}" placeholder="https://..." aria-label="연결 주소"><div class="mini-actions"><button type="button" data-action="link-delete" data-idx="${i}" title="삭제" aria-label="삭제">${svg('trash','xs')}</button></div></div>`).join('');
-    return `<div class="admin-panel"><h2 class="panel-title">바로가기 편집</h2><p class="panel-sub">왼쪽 손잡이를 잡고 끌어서 순서를 바꿔요. 아이콘 버튼을 누르면 다른 그림으로 바꿀 수 있어요.</p><div class="link-list">${rows||'<p class="hint">등록된 링크가 없습니다.</p>'}</div><div class="feature-icon-admin"><button type="button" class="link-icon-trigger ${iconEditing===-2?'is-active':''}" data-action="icon-feature" aria-label="메모장 참고 아이콘 변경" title="아이콘 변경">${tileIcon({icon:state.featureIcon,image:state.featureImage},'sm')}</button><div><strong>${e(TEXT.libraryTile)}</strong><span>첫 화면 맨 아래에 따로 표시되는 타일</span></div></div>${iconPicker()}<button class="secondary-btn" data-action="link-add">${svg('plus','sm')} 링크 추가</button><div class="savebar"><button class="primary-btn" data-action="save-links">${svg('check','sm')} 링크 저장</button></div></div>`;
+    const rows=state.links.map((link,i)=>`<div class="admin-link-row" data-link-row="${i}"><button type="button" class="drag-handle" data-drag-handle="${i}" aria-label="${e(link.name)} 순서 옮기기 (위아래 화살표 키로도 이동)" title="끌어서 순서 바꾸기">${svg('grip','sm')}</button><button type="button" class="link-icon-trigger ${iconEditing===i?'is-active':''}" data-action="icon-open" data-idx="${i}" aria-label="${e(link.name)} 아이콘 변경" title="아이콘 변경">${tileIcon(link,'sm')}</button><input class="input" data-kind="name" value="${e(link.name)}" placeholder="표시할 이름" aria-label="링크 이름">${link.kind==='inbox'?'<span class="link-url inbox-note">나중에 볼 것 보관함 · 관리자에게만 보여요</span><div class="mini-actions"></div>':`<input class="input link-url" data-kind="url" value="${e(link.url)}" placeholder="https://..." aria-label="연결 주소"><div class="mini-actions"><button type="button" data-action="link-delete" data-idx="${i}" title="삭제" aria-label="삭제">${svg('trash','xs')}</button></div>`}</div>`).join('');
+    return `<div class="admin-panel"><h2 class="panel-title">바로가기 편집</h2><p class="panel-sub">왼쪽 손잡이를 잡고 끌어서 순서를 바꿔요. 아이콘 버튼을 누르면 다른 그림으로 바꿀 수 있어요.</p><div class="link-list">${rows||'<p class="hint">등록된 링크가 없습니다.</p>'}</div><div class="feature-icon-admin"><button type="button" class="link-icon-trigger ${iconEditing===-2?'is-active':''}" data-action="icon-feature" aria-label="메모장 참고 아이콘 변경" title="아이콘 변경">${tileIcon({icon:state.featureIcon,image:state.featureImage},'sm')}</button><div><strong>${e(TEXT.libraryTile)}</strong><span>첫 화면 맨 아래에 따로 표시되는 타일</span></div></div>${iconPicker()}<button class="secondary-btn" data-action="link-add">${svg('plus','sm')} 링크 추가</button><div class="savebar"><button class="primary-btn" data-action="save-links">${svg('check','sm')} 링크 저장</button></div><section class="rule-card bookmarklet-card"><h3>PC에서 '나중에 볼 것'에 저장하기</h3><p>아래 버튼을 크롬 즐겨찾기 막대로 끌어다 놓으세요. 보던 페이지에서 그 즐겨찾기를 누르면 저장 화면이 열려요.</p><a class="bookmarklet" href="${e(bookmarklet())}" draggable="true" title="즐겨찾기 막대로 끌어다 놓기">${svg('bookmark','sm')} 모아둠에 저장</a></section></div>`;
   }
   function articleAdmin(){
     const grp=state.groups[editGroup];
@@ -453,15 +465,15 @@
       <section class="rule-card"><h3>다른 모음 이름</h3><p>전체 탭에서 모음별로 보기만 하고, 날짜에 따라 바뀌지는 않아요.</p><div class="field"><label for="eight-group-name">두 번째 모음</label>${input('eight-group-name',groupLabel('eight'))}</div><div class="field"><label for="third-group-name">세 번째 모음</label>${input('third-group-name',groupLabel('third'))}</div><div class="field"><label for="fixed-group-name">네 번째 모음</label>${input('fixed-group-name',groupLabel('fixed'))}</div></section>
       <div class="savebar"><button class="primary-btn" data-action="save-rules">${svg('check','sm')} 저장</button></div></div>`;
   }
-  function loginPage(){
-    return shell(`<button class="back" data-action="home">${svg('left','sm')} 처음으로</button><div class="login-box"><h2>관리자 로그인</h2><p>방문자는 글을 볼 수 있지만, 글과 링크 수정은 지정된 관리자만 할 수 있습니다.</p><form id="login-form"><div class="field"><label for="login-email">이메일</label><input required class="input" autocomplete="username" id="login-email" type="email" placeholder="이메일 주소"></div><div class="field"><label for="login-pass">비밀번호</label><input required class="input" autocomplete="current-password" id="login-pass" type="password" placeholder="비밀번호"></div><button type="submit" class="primary-btn" style="width:100%">로그인</button></form></div>`);
+  function loginPage(message='방문자는 글을 볼 수 있지만, 글과 링크 수정은 지정된 관리자만 할 수 있습니다.'){
+    return shell(`<button class="back" data-action="home">${svg('left','sm')} 처음으로</button><div class="login-box"><h2>관리자 로그인</h2><p>${e(message)}</p><form id="login-form"><div class="field"><label for="login-email">이메일</label><input required class="input" autocomplete="username" id="login-email" type="email" placeholder="이메일 주소"></div><div class="field"><label for="login-pass">비밀번호</label><input required class="input" autocomplete="current-password" id="login-pass" type="password" placeholder="비밀번호"></div><button type="submit" class="primary-btn" style="width:100%">로그인</button></form></div>`);
   }
   function adminPage(){
     if(remote && !session?.access_token)return loginPage();
     const content={links:linkAdmin,articles:articleAdmin,rules:ruleAdmin}[adminTab]();
     return shell(`<button class="back" data-action="home">${svg('left','sm')} 처음으로</button><div class="admin-header"><h1>관리자 모드</h1><p class="hint">필요한 내용만 바꾸고 저장하면 됩니다.</p>${remote?`<button type="button" class="secondary-btn" data-action="logout">${svg('logout','xs')} 로그아웃</button>`:''}</div>${!remote?`<div class="notice"><strong>이 브라우저에서만 저장되는 시험용 모드</strong><br>${storageAvailable?'현재 편집 기능은 별도 로그인 없이 작동합니다. 공개 운영 전에 Supabase를 연결하면 로그인 관리자만 수정하고, 방문자는 읽기만 할 수 있습니다.':'지금은 브라우저가 저장을 차단했습니다. 파일을 로컬 웹서버로 실행하거나 Supabase를 연결해 주세요.'}</div>`:''}${adminNav()}${content}<div class="build-version">버전 ${e(APP_VERSION)}</div><div class="bottom-gap"></div>`);
   }
-  function route(){const path=location.hash.replace(/^#\/?/,'').split('?')[0];return path==='read'?'read':path==='admin'?'admin':'home';}
+  function route(){const path=location.hash.replace(/^#\/?/,'').split('?')[0];return ['read','admin','saved','save'].includes(path)?path:'home';}
   // 서버 응답을 기다리는 동안 임시/예시 타일을 먼저 렌더링하지 않습니다.
   function render(){
     if(remote && initialLoad!=='ready'){
@@ -471,13 +483,14 @@
       document.title=TEXT.mainTitle+' · '+TEXT.brand;
       return;
     }
-    ROOT.innerHTML=route()==='read'?readPage():route()==='admin'?adminPage():home();
-    document.title=(route()==='read'?TEXT.libraryTitle:route()==='admin'?'관리자':TEXT.mainTitle)+' · '+TEXT.brand;
+    const r=route();
+    ROOT.innerHTML=({read:readPage,admin:adminPage,saved:savedPage,save:savePage}[r]||home)();
+    document.title=({read:TEXT.libraryTitle,admin:'관리자',saved:'나중에 볼 것',save:'나중에 볼 것에 저장'}[r]||TEXT.mainTitle)+' · '+TEXT.brand;
   }
   function nav(page){location.hash=page===''?'#/':'#/'+page;render();window.scrollTo({top:0,behavior:'instant'});}
   function toast(s){const node=document.getElementById('toast');node.textContent=s;node.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>node.classList.remove('show'),3200);}
   function validUrl(u){try{const z=new URL(u);return ['https:','http:'].includes(z.protocol)?z.href:null;}catch(_){return null;}}
-  function captureLinks(){state.links=[...ROOT.querySelectorAll('[data-link-row]')].map((r,i)=>({name:r.querySelector('[data-kind="name"]').value.trim()||'이름 없는 링크',url:r.querySelector('[data-kind="url"]').value.trim(),icon:state.links[i]?.icon||'folder',image:state.links[i]?.image||''}));}
+  function captureLinks(){state.links=[...ROOT.querySelectorAll('[data-link-row]')].map((r,i)=>({name:r.querySelector('[data-kind="name"]').value.trim()||'이름 없는 링크',url:r.querySelector('[data-kind="url"]')?.value.trim()||'',icon:state.links[i]?.icon||'folder',image:state.links[i]?.image||'',...(state.links[i]?.kind==='inbox'?{kind:'inbox'}:{})}));}
   function captureArticle(){
     const body=ROOT.querySelector('#article-body');
     if(!body)return;
@@ -499,13 +512,18 @@
   // =============================================================
   // [7. Supabase 연결 / 저장 / 권한]
   // =============================================================
+  // 로그인은 이 기기에 계속 유지합니다(로그아웃을 누르기 전까지).
+  function saveSession(json){try{localStorage.setItem(SESSION_KEY,json);sessionStorage.removeItem(SESSION_KEY);}catch(_){}}
+  function clearSession(){try{localStorage.removeItem(SESSION_KEY);sessionStorage.removeItem(SESSION_KEY);}catch(_){}}
+  function loadSession(){try{return JSON.parse(localStorage.getItem(SESSION_KEY)||sessionStorage.getItem(SESSION_KEY)||'null');}catch(_){return null;}}
   async function api(path,method='GET',data=null,authenticated=false){
     const base=cfg.supabaseUrl.replace(/\/$/,'');
     const makeHeaders=()=>({'apikey':cfg.supabaseAnonKey,...(authenticated&&session?.access_token?{'Authorization':`Bearer ${session.access_token}`}:{}),'Content-Type':'application/json',...(method==='PATCH'?{'Prefer':'return=minimal'}:{})});
     let rsp=await fetch(base+path,{method,headers:makeHeaders(),body:data===null?undefined:JSON.stringify(data)});
     if(rsp.status===401&&authenticated&&session?.refresh_token){
       const refresh=await fetch(base+'/auth/v1/token?grant_type=refresh_token',{method:'POST',headers:{'apikey':cfg.supabaseAnonKey,'Content-Type':'application/json'},body:JSON.stringify({refresh_token:session.refresh_token})});
-      if(refresh.ok){session=await refresh.json();sessionStorage.setItem(SESSION_KEY,JSON.stringify(session));rsp=await fetch(base+path,{method,headers:makeHeaders(),body:data===null?undefined:JSON.stringify(data)});}
+      if(refresh.ok){session=await refresh.json();saveSession(JSON.stringify(session));rsp=await fetch(base+path,{method,headers:makeHeaders(),body:data===null?undefined:JSON.stringify(data)});}
+      else{session=null;clearSession();throw Error('로그인이 만료됐어요. 다시 로그인해 주세요.');}
     }
     if(!rsp.ok){let detail='';try{detail=(await rsp.json()).message||'';}catch(_){}throw Error(detail||`서버 요청 실패 (${rsp.status})`);}
     if(rsp.status===204)return null;
@@ -554,8 +572,119 @@
       session=await rsp.json();
       const allowed=await api('/rest/v1/rpc/is_site_admin','POST',{},true);
       if(allowed!==true){session=null;throw Error('이 계정에는 수정 권한이 없습니다.');}
-      sessionStorage.setItem(SESSION_KEY,JSON.stringify(session));toast('관리자로 로그인했어요.');render();
-    }catch(err){session=null;sessionStorage.removeItem(SESSION_KEY);toast(err.message);}
+      saveSession(JSON.stringify(session));toast('관리자로 로그인했어요.');savedState='idle';render();void loadSaved();
+    }catch(err){session=null;clearSession();toast(err.message);}
+  }
+  // =============================================================
+  // [7-A. 나중에 볼 것] 관리자만 보는 링크 보관함
+  // Supabase: moadum_saved_links 테이블 (관리자만 읽기/쓰기 가능)
+  // 서버 연결이 없는 시험 모드에서는 이 브라우저에만 저장합니다.
+  // =============================================================
+  const SAVED_LOCAL_KEY='moadum-saved-links-v1';
+  let savedLinks=[];
+  let savedState='idle'; // idle | loading | ready | error
+  let savedQuery='';
+  let savedMenu=null;     // ⋯ 메뉴가 열린 항목 id
+  let draft=null;         // 저장 화면 입력값 {id,title,url,memo}
+  function isAdmin(){return remote?!!session?.access_token:true;}
+  function readLocalSaved(){try{const v=JSON.parse(localStorage.getItem(SAVED_LOCAL_KEY)||'[]');return Array.isArray(v)?v:[];}catch(_){return [];}}
+  async function loadSaved(){
+    if(!isAdmin())return;
+    savedState='loading';
+    try{
+      savedLinks=remote?await api('/rest/v1/moadum_saved_links?select=*&order=created_at.desc&limit=2000','GET',null,true):readLocalSaved();
+      savedState='ready';
+    }catch(err){savedState='error';console.warn('보관함 불러오기 실패:',err);}
+    if(['home','saved'].includes(route()))render();
+  }
+  async function writeSaved(item){
+    const row={title:item.title.slice(0,300),url:item.url.slice(0,2000),memo:item.memo.slice(0,2000)};
+    if(remote){
+      if(item.id)await api(`/rest/v1/moadum_saved_links?id=eq.${encodeURIComponent(item.id)}`,'PATCH',row,true);
+      else await api('/rest/v1/moadum_saved_links','POST',row,true);
+    }else{
+      const list=readLocalSaved();
+      if(item.id){const x=list.find(r=>r.id===item.id);if(x)Object.assign(x,row,{updated_at:new Date().toISOString()});}
+      else list.unshift({id:String(Date.now()),...row,created_at:new Date().toISOString()});
+      localStorage.setItem(SAVED_LOCAL_KEY,JSON.stringify(list));
+    }
+    await loadSaved();
+  }
+  async function deleteSaved(id){
+    if(remote)await api(`/rest/v1/moadum_saved_links?id=eq.${encodeURIComponent(id)}`,'DELETE',null,true);
+    else localStorage.setItem(SAVED_LOCAL_KEY,JSON.stringify(readLocalSaved().filter(r=>r.id!==id)));
+    await loadSaved();
+  }
+  // 공유로 들어온 글에서 주소와 제목을 나눕니다. (유튜브 등은 '제목 주소'를 한 줄로 보내요)
+  function fromShare(params){
+    let url=(params.get('url')||'').trim(),title=(params.get('title')||'').trim(),text=(params.get('text')||'').trim();
+    const found=text.match(/https?:\/\/\S+/);
+    if(!url && found)url=found[0];
+    if(found)text=text.replace(found[0],'').trim();
+    if(!title)title=text;
+    return {id:null,title:title.slice(0,300),url:url.slice(0,2000),memo:''};
+  }
+  function sourceName(url){
+    let host='';try{host=new URL(url).hostname.replace(/^www\.|^m\./,'');}catch(_){return '';}
+    const known=[[/youtube\.com|youtu\.be/,'유튜브'],[/instagram\.com/,'인스타'],[/smartstore\.naver\.com/,'스마트스토어'],[/blog\.naver\.com/,'블로그'],[/naver\.(com|me)/,'네이버'],[/coupang\.com/,'쿠팡'],[/tiktok\.com/,'틱톡'],[/threads\.(net|com)/,'스레드'],[/x\.com|twitter\.com/,'X'],[/facebook\.com/,'페이스북']];
+    for(const [re,name] of known)if(re.test(host))return name;
+    return host;
+  }
+  function savedDate(iso){
+    const d=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(iso));
+    const diff=dayDiff(koreanToday(),d);
+    if(diff===0)return '오늘';if(diff===1)return '어제';
+    const p=parseDate(d);return `${p.getUTCMonth()+1}.${p.getUTCDate()}`;
+  }
+  function savedFilter(){
+    const re=searchPattern(savedQuery);
+    if(!re)return savedLinks;
+    return savedLinks.filter(x=>[x.title,x.memo,x.url].some(t=>{re.lastIndex=0;return re.test(t||'');}));
+  }
+  function savedItems(){
+    if(savedState==='loading' && !savedLinks.length)return '<div class="empty">불러오는 중…</div>';
+    if(savedState==='error')return '<div class="empty">보관함을 불러오지 못했어요. <button type="button" class="text-link" data-action="saved-retry">다시 시도</button></div>';
+    const list=savedFilter();
+    if(!savedLinks.length)return '<div class="empty">아직 저장한 링크가 없어요.</div>';
+    if(!list.length)return '<div class="empty">찾은 링크가 없어요.</div>';
+    const re=savedQuery.trim()?searchPattern(savedQuery):null;
+    const mark=t=>re?highlight(t,re):e(t);
+    return list.map(x=>{
+      const href=validUrl(x.url);const src=sourceName(x.url);
+      const inner=`<span class="saved-meta">${src?`<span class="group-tag">${e(src)}</span>`:''}${e(savedDate(x.created_at))}</span><span class="saved-title">${mark(x.title||x.url||'제목 없음')}</span>${x.memo?`<span class="saved-memo">${mark(x.memo)}</span>`:''}`;
+      const open=savedMenu===x.id;
+      return `<div class="saved-item">${href?`<a class="saved-link" href="${e(href)}" target="_blank" rel="noopener noreferrer">${inner}</a>`:`<div class="saved-link">${inner}</div>`}<div class="saved-more"><button type="button" class="more-btn" data-action="saved-menu" data-id="${e(x.id)}" aria-label="수정·삭제 메뉴" aria-expanded="${open}">${svg('more')}</button>${open?`<div class="more-menu"><button type="button" data-action="saved-edit" data-id="${e(x.id)}">${svg('pen','xs')} 수정</button><button type="button" class="danger" data-action="saved-delete" data-id="${e(x.id)}">${svg('trash','xs')} 삭제</button></div>`:''}</div></div>`;
+    }).join('');
+  }
+  function pageTop(title,backAction,backLabel,right=''){
+    return `<div class="read-top"><button class="back-icon" type="button" data-action="${backAction}" aria-label="${e(backLabel)}">${svg(backAction==='save-cancel'?'close':'chevl')}</button><h1>${e(title)}</h1>${right?`<div class="read-top-right">${right}</div>`:''}</div>`;
+  }
+  function savedPage(){
+    if(!isAdmin())return loginPage('나중에 볼 것은 관리자만 볼 수 있어요.');
+    if(savedState==='idle')void loadSaved();
+    return `<main class="app app-read">${pageTop('나중에 볼 것','home','처음으로',`<button type="button" class="add-btn" data-action="saved-add">${svg('plus','xs')} 직접 추가</button>`)}<div class="read-container"><label class="search-box">${svg('search','sm')}<input id="saved-search" type="search" value="${e(savedQuery)}" placeholder="제목·메모·주소로 찾기" aria-label="보관함 검색" autocomplete="off"></label><div id="saved-results" class="saved-list">${savedItems()}</div></div></main>`;
+  }
+  function savePage(){
+    if(!isAdmin())return loginPage('저장하려면 관리자로 로그인해 주세요. 한 번 로그인하면 이 기기에서는 계속 유지돼요.');
+    const d=draft||{id:null,title:'',url:'',memo:''};
+    return `<main class="app app-read">${pageTop(d.id?'저장한 링크 수정':'나중에 볼 것에 저장','save-cancel','닫기')}<form id="save-form" class="read-container save-form" novalidate><div class="field"><label for="sv-title">제목</label><input id="sv-title" class="input big" value="${e(d.title)}" maxlength="300" placeholder="무엇인지 알아볼 수 있게"></div><div class="field"><label for="sv-url">주소</label><input id="sv-url" class="input big" type="url" inputmode="url" value="${e(d.url)}" maxlength="2000" placeholder="https://..."></div><div class="field"><label for="sv-memo">메모 <span class="optional">(선택)</span></label><textarea id="sv-memo" class="textarea memo" maxlength="2000" placeholder="왜 저장했는지 한 줄 적어 두면 나중에 찾기 쉬워요">${e(d.memo)}</textarea></div><button type="submit" class="primary-btn save-submit">${svg('check','sm')} 저장</button></form></main>`;
+  }
+  async function submitSave(){
+    const v=id=>ROOT.querySelector('#'+id)?.value.trim()||'';
+    const item={id:draft?.id||null,title:v('sv-title'),url:v('sv-url'),memo:v('sv-memo')};
+    if(!item.url && !item.title)return toast('제목이나 주소를 적어 주세요.');
+    if(item.url && !validUrl(item.url)){
+      if(/^[\w-]+(\.[\w-]+)+(\/\S*)?$/.test(item.url))item.url='https://'+item.url;
+      else return toast('주소는 https://로 시작해야 해요.');
+    }
+    if(busy)return;busy=true;
+    try{await writeSaved(item);draft=null;toast(item.id?'수정했어요.':'저장했어요.');nav('saved');}
+    catch(err){toast('저장하지 못했어요: '+err.message);}
+    finally{busy=false;}
+  }
+  function bookmarklet(){
+    const target=location.origin+location.pathname;
+    return `javascript:(()=>{window.open(${JSON.stringify(target)}+'?url='+encodeURIComponent(location.href)+'&title='+encodeURIComponent(document.title),'_blank')})()`;
   }
   // =============================================================
   // [8. 버튼 동작 및 이벤트]
@@ -574,6 +703,16 @@
       if(a==='day-prev'){selectedDate=addDays(selectedDate,-1);render();return;}
       if(a==='day-next'){selectedDate=addDays(selectedDate,1);render();return;}
       if(a==='day-reset'){selectedDate=koreanToday();render();return;}
+      if(a==='saved-add'){draft={id:null,title:'',url:'',memo:''};savedMenu=null;return nav('save');}
+      if(a==='save-cancel'){draft=null;return nav(isAdmin()?'saved':'');}
+      if(a==='saved-retry'){await loadSaved();return;}
+      if(a==='saved-menu'){const id=el.dataset.id;savedMenu=savedMenu===id?null:id;const box=document.getElementById('saved-results');if(box)box.innerHTML=savedItems();return;}
+      if(a==='saved-edit'){const x=savedLinks.find(r=>r.id===el.dataset.id);if(!x)return;draft={id:x.id,title:x.title||'',url:x.url||'',memo:x.memo||''};savedMenu=null;return nav('save');}
+      if(a==='saved-delete'){
+        const x=savedLinks.find(r=>r.id===el.dataset.id);if(!x)return;
+        if(!confirm(`'${x.title||x.url}'을(를) 삭제할까요? 되돌릴 수 없어요.`))return;
+        savedMenu=null;await deleteSaved(x.id);toast('삭제했어요.');return;
+      }
       if(a==='filter'){if(!GROUP_ORDER.includes(v))return;allFilter=v;render();return;}
       if(a==='admin-tab'){captureAdmin();adminTab=v;render();return;}
       if(a==='icon-open'){captureLinks();iconEditing=iconEditing===idx?-1:idx;render();return;}
@@ -595,15 +734,20 @@
       }
       if(a==='link-add'){captureLinks();if(state.links.length>=40)return toast('링크는 최대 40개까지 등록할 수 있어요.');state.links.push({name:'새 링크',url:'',icon:'folder',image:''});iconEditing=-1;render();return;}
       if(a==='link-delete'){captureLinks();state.links.splice(idx,1);iconEditing=-1;render();return;}
-      if(a==='save-links'){captureLinks();if(state.links.some(l=>l.url&&!validUrl(l.url)))return toast('링크 주소는 https:// 또는 http://로 시작해야 해요.');await persist();return;}
+      if(a==='save-links'){captureLinks();if(state.links.some(l=>l.kind!=='inbox'&&l.url&&!validUrl(l.url)))return toast('링크 주소는 https:// 또는 http://로 시작해야 해요.');await persist();return;}
       if(a==='edit-group'){captureArticle();editGroup=v;editNumber=1;render();return;}
       if(a==='edit-number'){captureArticle();editNumber=Number(v);render();return;}
       if(a==='save-article'){captureArticle();await persist();render();return;}
       if(a==='save-rules'){captureRules();await persist();render();return;}
-      if(a==='logout'){session=null;sessionStorage.removeItem(SESSION_KEY);toast('로그아웃했어요.');render();return;}
+      if(a==='logout'){session=null;clearSession();savedLinks=[];savedState='idle';toast('로그아웃했어요.');render();return;}
     }catch(err){toast(err.message||'처리 중 오류가 발생했어요.');console.warn(err);}
   }
-  ROOT.addEventListener('click',ev=>{const el=ev.target.closest('[data-action]');if(el){ev.preventDefault();void handleAction(el);}});
+  ROOT.addEventListener('click',ev=>{
+    if(ev.target.closest('.bookmarklet')){ev.preventDefault();toast('이 버튼은 즐겨찾기 막대로 끌어다 놓고 써요.');return;}
+    const el=ev.target.closest('[data-action]');
+    if(el){ev.preventDefault();void handleAction(el);return;}
+    if(savedMenu && !ev.target.closest('.saved-more')){savedMenu=null;const box=document.getElementById('saved-results');if(box)box.innerHTML=savedItems();}
+  });
   ROOT.addEventListener('change',async ev=>{
     if(ev.target.id!=='tile-icon-file')return;
     const file=ev.target.files?.[0];if(!file||iconEditing===-1)return;
@@ -620,9 +764,13 @@
       render();toast('아이콘 미리보기가 변경됐어요. 링크 저장을 눌러주세요.');
     }catch(err){toast(err.message||'이미지를 처리할 수 없어요.');ev.target.disabled=false;ev.target.value='';}
   });
-  ROOT.addEventListener('submit',ev=>{if(ev.target.id==='login-form'){ev.preventDefault();void login();}});
+  ROOT.addEventListener('submit',ev=>{if(ev.target.id==='login-form'){ev.preventDefault();void login();}if(ev.target.id==='save-form'){ev.preventDefault();void submitSave();}});
   // 검색: 입력창은 그대로 두고 결과 부분만 다시 그려서 입력이 끊기지 않게 합니다.
   ROOT.addEventListener('input',ev=>{
+    if(ev.target.id==='saved-search'){
+      savedQuery=ev.target.value.slice(0,100);savedMenu=null;
+      const box=document.getElementById('saved-results');if(box)box.innerHTML=savedItems();return;
+    }
     if(ev.target.id!=='article-search')return;
     searchQuery=ev.target.value.slice(0,100);
     const box=document.getElementById('all-results');if(box)box.innerHTML=allResults();
@@ -674,14 +822,22 @@
   window.addEventListener('pointercancel',endDrag);
   window.addEventListener('hashchange',()=>{render();window.scrollTo(0,0);});
   async function boot(){
+    // 폰 공유(또는 PC 즐겨찾기 버튼)로 열렸으면 저장 화면으로 보냅니다.
+    const params=new URLSearchParams(location.search);
+    if(['url','text','title'].some(k=>params.get(k))){
+      draft=fromShare(params);
+      history.replaceState(null,'',location.pathname+'#/save');
+    }
     // Supabase 연결 시에는 로컬 기본/예시 데이터를 먼저 표시하지 않습니다.
     state=remote?defaultState():loadLocal();
     if(remote){
-      try{session=JSON.parse(sessionStorage.getItem(SESSION_KEY)||'null');}catch(_){}
+      session=loadSession();
       render(); // 로딩 화면만 표시
       await loadRemote(); // 서버 데이터 수신 후에 실제 앱 화면을 한 번만 표시
+      if(session?.access_token)void loadSaved();
     }else{
       render(); // 서버 연결 없는 로컬 체험판은 기존처럼 즉시 표시
+      void loadSaved();
     }
   }
   boot();
