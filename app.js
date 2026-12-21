@@ -412,9 +412,8 @@
       re.lastIndex=0;
       if(re.test(a.body||''))found.push({k,n:i+1,body:a.body});
     });
-    const head=`<div class="search-count">'${e(searchQuery.trim())}'가 들어간 글 <b>${found.length}개</b></div>`;
-    if(!found.length)return head+'<div class="empty">찾은 글이 없어요.</div>';
-    return head+`<div class="search-list">${found.map(f=>`<section class="search-item"><div class="article-meta"><span class="group-tag">${e(groupLabel(f.k))}</span><span class="article-number">${f.n}번</span></div><div class="body-text">${highlight(f.body,searchPattern(searchQuery))}</div></section>`).join('')}</div>`;
+    if(!found.length)return '<div class="empty">찾은 글이 없어요.</div>';
+    return `<div class="search-list">${found.map(f=>`<section class="search-item"><div class="article-meta"><span class="group-tag">${e(groupLabel(f.k))}</span><span class="article-number">${f.n}번</span></div><div class="body-text">${highlight(f.body,searchPattern(searchQuery))}</div></section>`).join('')}</div>`;
   }
   function readPage(){
     return `<main class="app app-read"><div class="read-top"><button class="back-icon" type="button" data-action="home" aria-label="처음으로">${svg('chevl')}</button><h1>${e(TEXT.libraryTitle)}</h1></div><div class="read-container"><div class="seg" role="tablist"><button type="button" role="tab" aria-selected="${activeReadTab==='today'}" class="${activeReadTab==='today'?'active':''}" data-action="read-tab" data-value="today">${e(TEXT.todayTab)}</button><button type="button" role="tab" aria-selected="${activeReadTab==='all'}" class="${activeReadTab==='all'?'active':''}" data-action="read-tab" data-value="all">${e(TEXT.allTab)}</button></div>${activeReadTab==='today'?todayView():allView()}</div></main>`;
