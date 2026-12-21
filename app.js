@@ -32,7 +32,8 @@
     firstLabel:      '특성',
     secondLabel:     '도 기도',
     thirdLabel:      '오영 기도',
-    fourthLabel:     '일일공부'
+    fourthLabel:     '일일공부',
+    fifthLabel:      '영보'
   };
 
   // =============================================================
@@ -42,7 +43,10 @@
   const ROOT = document.getElementById('app');
   const KEY = 'my-simple-hub-v1'; // 기존 로컬 데이터와 호환
   const SESSION_KEY = 'my-simple-hub-session';
-  const GROUP_ORDER = ['first','eight','third','fixed'];
+  const GROUP_ORDER = ['first','eight','third','fixed','extra'];
+  // 다섯 번째 모음(extra)만 글 개수를 자유롭게 늘리고 줄일 수 있어요.
+  const FLEX_GROUPS = ['extra'];
+  const MAX_FLEX_ARTICLES = 300;
   const cfg = window.HUB_CONFIG || {};
   const remote = !!(cfg.supabaseUrl && cfg.supabaseAnonKey);
   let state;
@@ -225,7 +229,8 @@
         first:{title:'특성',articles:Array.from({length:4},(_,i)=>mk('5일 구간',i+1))},
         eight:{title:'도둠터 기도',articles:Array.from({length:8},(_,i)=>mk('8일 순환',i+1))},
         third:{title:'오영학교 기도',articles:Array.from({length:8},(_,i)=>mk('정지 가능한 8일 순환',i+1))},
-        fixed:{title:'일일공부',articles:Array.from({length:13},(_,i)=>mk('고정 및 매일 순환',i+1))}
+        fixed:{title:'일일공부',articles:Array.from({length:13},(_,i)=>mk('고정 및 매일 순환',i+1))},
+        extra:{title:'영보',articles:[{title:'1번',body:''}]}
       },
       rules:{
         firstMode:'restart',firstAnchor:'2026-10-01',
@@ -263,6 +268,10 @@
       // 3모음 → 4모음 업그레이드 시 옛 기본 제목만 바꿉니다.
       if(key==='fixed' && title==='오영학교 기도')title='일일공부';
       def.groups[key].title=title;
+      if(FLEX_GROUPS.includes(key)){
+        if(Array.isArray(g.articles) && g.articles.length)def.groups[key].articles=g.articles.slice(0,MAX_FLEX_ARTICLES).map((a,i)=>({title:String(a?.title??`${i+1}번`).slice(0,150),body:String(a?.body??'').slice(0,200000)}));
+        continue;
+      }
       const target=def.groups[key].articles;
       for(let i=0;i<target.length;i++)if(g.articles?.[i]){
         target[i].title=String(g.articles[i].title??target[i].title).slice(0,150);
@@ -296,8 +305,8 @@
   // [5. 날짜 계산] 버튼은 1번만 적용되고 이후 순환에 누적 반영됨
   // =============================================================
   function groupLabel(k){
-    const base={first:'특성',eight:'도 기도',third:'오영 기도',fixed:'일일공부'};
-    const labels={first:TEXT.firstLabel,eight:TEXT.secondLabel,third:TEXT.thirdLabel,fixed:TEXT.fourthLabel};
+    const base={first:'특성',eight:'도 기도',third:'오영 기도',fixed:'일일공부',extra:'영보'};
+    const labels={first:TEXT.firstLabel,eight:TEXT.secondLabel,third:TEXT.thirdLabel,fixed:TEXT.fourthLabel,extra:TEXT.fifthLabel};
     const custom=state.groups[k].title;
     return custom===base[k]+'' ? labels[k]+'' : custom;
   }
@@ -397,7 +406,7 @@
   }
   function allResults(){return searchQuery.trim()?searchResults():groupList();}
   function groupList(){
-    const chips=GROUP_ORDER.map(k=>`<button type="button" class="chip ${allFilter===k?'active':''}" data-action="filter" data-value="${k}" aria-pressed="${allFilter===k}">${e(groupLabel(k))} ${state.groups[k].articles.length}</button>`).join('');
+    const chips=GROUP_ORDER.map(k=>`<button type="button" class="chip ${allFilter===k?'active':''}" data-action="filter" data-value="${k}" aria-pressed="${allFilter===k}">${e(groupLabel(k))}</button>`).join('');
     const today=allFilter==='first'?todayArticles('first',koreanToday()).map(a=>a.n):[];
     const items=state.groups[allFilter].articles.map((a,i)=>{
       const on=today.includes(i+1);
@@ -452,17 +461,16 @@
   function articleAdmin(){
     const grp=state.groups[editGroup];
     const obj=grp.articles[editNumber-1]||grp.articles[0];
-    const counts={first:4,eight:8,third:8,fixed:13};
-    const labels={first:TEXT.firstLabel,eight:TEXT.secondLabel,third:TEXT.thirdLabel,fixed:TEXT.fourthLabel};
-    const pills=grp.articles.map((a,i)=>`<button class="${editNumber===i+1?'active':''}" data-action="edit-number" data-value="${i+1}" aria-label="${i+1}번 글">${i+1}</button>`).join('');
-    const switches=GROUP_ORDER.map(k=>`<button data-action="edit-group" data-value="${k}" class="${editGroup===k?'active':''}">${e(labels[k])} · ${counts[k]} 말씀</button>`).join('');
-    return `<div class="admin-panel"><h2 class="panel-title">내용 편집</h2><p class="panel-sub">모음과 글 번호를 선택한 뒤 원문만 수정할 수 있어요.</p><div class="group-switch">${switches}</div><div class="number-pills">${pills}</div><div class="field"><label for="article-body">${editNumber}번 글 내용</label><textarea class="textarea" id="article-body" spellcheck="false" placeholder="여기에 원문을 붙여 넣으세요.">${e(obj.body)}</textarea></div><div class="savebar"><button class="primary-btn" data-action="save-article">${svg('check','sm')} 글 저장</button></div></div>`;
+    const flex=FLEX_GROUPS.includes(editGroup);
+    const pills=grp.articles.map((a,i)=>`<button class="${editNumber===i+1?'active':''}" data-action="edit-number" data-value="${i+1}" aria-label="${i+1}번 글">${i+1}</button>`).join('')+(flex?`<button type="button" class="add-article" data-action="article-add" aria-label="글 추가">+ 글 추가</button>`:'');
+    const switches=GROUP_ORDER.map(k=>`<button data-action="edit-group" data-value="${k}" class="${editGroup===k?'active':''}">${e(groupLabel(k))} · ${state.groups[k].articles.length}</button>`).join('');
+    return `<div class="admin-panel"><h2 class="panel-title">내용 편집</h2><p class="panel-sub">모음과 글 번호를 선택한 뒤 원문만 수정할 수 있어요.</p><div class="group-switch">${switches}</div><div class="number-pills">${pills}</div><div class="field"><div class="article-label-row"><label for="article-body">${editNumber}번 글 내용</label>${flex&&grp.articles.length>1?`<button type="button" class="text-danger" data-action="article-delete">이 글 삭제</button>`:''}</div><textarea class="textarea" id="article-body" spellcheck="false" placeholder="여기에 원문을 붙여 넣으세요.">${e(obj.body)}</textarea></div><div class="savebar"><button class="primary-btn" data-action="save-article">${svg('check','sm')} 글 저장</button></div></div>`;
   }
   function ruleAdmin(){
     const r=state.rules;
     return `<div class="admin-panel"><h2 class="panel-title">글이 바뀌는 기준</h2><p class="panel-sub">오늘 탭에 나오는 특성의 기준과 모음 이름을 바꿀 수 있어요.</p>
       <section class="rule-card"><h3>${e(groupLabel('first'))} · 4말씀</h3><p>매월 1~5일, 6~10일, 11~15일, 16~20일, 21~25일, 26~말일. 31일은 마지막 글을 유지합니다.</p><div class="field"><label for="first-group-name">모음 이름</label>${input('first-group-name',groupLabel('first'))}</div><div class="field"><label for="first-mode">다음 달로 넘어갈 때</label><select id="first-mode" class="select"><option value="restart" ${r.firstMode==='restart'?'selected':''}>매달 1번 글부터 다시 시작</option><option value="continuous" ${r.firstMode==='continuous'?'selected':''}>다음 달에도 4개 글의 순서 이어가기</option></select></div><div class="field"><label for="first-anchor">이어가기 방식의 기준일</label>${input('first-anchor',r.firstAnchor,'date')}</div></section>
-      <section class="rule-card"><h3>다른 모음 이름</h3><p>전체 탭에서 모음별로 보기만 하고, 날짜에 따라 바뀌지는 않아요.</p><div class="field"><label for="eight-group-name">두 번째 모음</label>${input('eight-group-name',groupLabel('eight'))}</div><div class="field"><label for="third-group-name">세 번째 모음</label>${input('third-group-name',groupLabel('third'))}</div><div class="field"><label for="fixed-group-name">네 번째 모음</label>${input('fixed-group-name',groupLabel('fixed'))}</div></section>
+      <section class="rule-card"><h3>다른 모음 이름</h3><p>전체 탭에서 모음별로 보기만 하고, 날짜에 따라 바뀌지는 않아요.</p><div class="field"><label for="eight-group-name">두 번째 모음</label>${input('eight-group-name',groupLabel('eight'))}</div><div class="field"><label for="third-group-name">세 번째 모음</label>${input('third-group-name',groupLabel('third'))}</div><div class="field"><label for="fixed-group-name">네 번째 모음</label>${input('fixed-group-name',groupLabel('fixed'))}</div><div class="field"><label for="extra-group-name">다섯 번째 모음</label>${input('extra-group-name',groupLabel('extra'))}</div></section>
       <div class="savebar"><button class="primary-btn" data-action="save-rules">${svg('check','sm')} 저장</button></div></div>`;
   }
   function loginPage(message='방문자는 글을 볼 수 있지만, 글과 링크 수정은 지정된 관리자만 할 수 있습니다.'){
@@ -503,8 +511,8 @@
     if(!validDate(v('first-anchor')))throw Error('올바른 기준 날짜를 입력해 주세요.');
     // 다른 모음의 예전 기준일은 저장 데이터 호환을 위해 그대로 둡니다(화면에서는 쓰지 않음).
     state.rules={...state.rules,firstMode:v('first-mode'),firstAnchor:v('first-anchor')};
-    const fields={first:'first-group-name',eight:'eight-group-name',third:'third-group-name',fixed:'fixed-group-name'};
-    const defaults={first:TEXT.firstLabel,eight:TEXT.secondLabel,third:TEXT.thirdLabel,fixed:TEXT.fourthLabel};
+    const fields={first:'first-group-name',eight:'eight-group-name',third:'third-group-name',fixed:'fixed-group-name',extra:'extra-group-name'};
+    const defaults={first:TEXT.firstLabel,eight:TEXT.secondLabel,third:TEXT.thirdLabel,fixed:TEXT.fourthLabel,extra:TEXT.fifthLabel};
     for(const k of GROUP_ORDER)state.groups[k].title=v(fields[k]).trim()||defaults[k]+'';
   }
   function captureAdmin(){if(route()!=='admin')return;try{if(adminTab==='links')captureLinks();if(adminTab==='articles')captureArticle();if(adminTab==='rules')captureRules();}catch(_){}}
@@ -777,6 +785,27 @@
       if(a==='save-links'){captureLinks();if(state.links.some(l=>l.kind!=='inbox'&&l.url&&!validUrl(l.url)))return toast('링크 주소는 https:// 또는 http://로 시작해야 해요.');await persist();return;}
       if(a==='edit-group'){captureArticle();editGroup=v;editNumber=1;render();return;}
       if(a==='edit-number'){captureArticle();editNumber=Number(v);render();return;}
+      if(a==='article-add'){
+        if(!FLEX_GROUPS.includes(editGroup))return;
+        captureArticle();
+        const list=state.groups[editGroup].articles;
+        if(list.length>=MAX_FLEX_ARTICLES)return toast(`글은 최대 ${MAX_FLEX_ARTICLES}개까지 넣을 수 있어요.`);
+        list.push({title:`${list.length+1}번`,body:''});editNumber=list.length;render();
+        ROOT.querySelector('#article-body')?.focus();
+        toast('새 글 칸을 만들었어요. 내용을 넣고 글 저장을 눌러 주세요.');return;
+      }
+      if(a==='article-delete'){
+        if(!FLEX_GROUPS.includes(editGroup))return;
+        const list=state.groups[editGroup].articles;
+        if(list.length<=1)return;
+        if(!confirm(`${editNumber}번 글을 삭제할까요? 뒤의 글 번호가 하나씩 당겨져요.`))return;
+        const at=editNumber-1,before=editNumber;
+        const removed=list.splice(at,1);
+        editNumber=Math.min(editNumber,list.length);
+        const ok=await persist();
+        if(!ok){list.splice(at,0,...removed);editNumber=before;}
+        render();return;
+      }
       if(a==='save-article'){captureArticle();await persist();render();return;}
       if(a==='save-rules'){captureRules();await persist();render();return;}
       if(a==='logout'){session=null;clearSession();savedLinks=[];savedState='idle';toast('로그아웃했어요.');render();return;}
