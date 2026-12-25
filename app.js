@@ -400,7 +400,7 @@
   }
   function finderPage(){
     const t=state.links.find(l=>l.kind==='finder');
-    return `<main class="app app-read"><div class="read-top"><button class="back-icon" type="button" data-action="home" aria-label="처음으로">${svg('chevl')}</button><h1>${e(t?.name||'할 사람 찾기')}</h1></div><div class="read-container finder"><div class="field"><label for="finder-text">한 사람들 이름이 들어간 글을 붙여 넣으세요</label><textarea id="finder-text" class="textarea finder-text" placeholder="단톡방 답장 등을 그대로 붙여 넣어도 돼요">${e(finderText)}</textarea></div><div class="finder-actions"><button type="button" class="secondary-btn" data-action="finder-clear">지우기</button><button type="button" class="primary-btn" data-action="finder-run">결과보기</button></div><div id="finder-result">${finderResultHtml()}</div>${(state.roster||[]).length?'':'<p class="hint">명단이 비어 있어요. 관리자 → 명단에서 이름을 넣어 주세요.</p>'}</div></main>`;
+    return `<main class="app app-read"><div class="read-top"><button class="back-icon" type="button" data-action="home" aria-label="처음으로">${svg('chevl')}</button><h1>${e(t?.name||'할 사람 찾기')}</h1></div><div class="read-container finder"><div class="field"><textarea id="finder-text" class="textarea finder-text" placeholder="이곳에 붙여 넣으세요" aria-label="이곳에 붙여 넣으세요">${e(finderText)}</textarea></div><div class="finder-actions"><button type="button" class="secondary-btn" data-action="finder-clear">지우기</button><button type="button" class="primary-btn" data-action="finder-run">결과보기</button></div><div id="finder-result">${finderResultHtml()}</div>${(state.roster||[]).length?'':'<p class="hint">명단이 비어 있어요. 관리자 → 명단에서 이름을 넣어 주세요.</p>'}</div></main>`;
   }
   function rosterAdmin(){
     const list=state.roster||[];
@@ -532,7 +532,11 @@
   }
   function route(){const path=location.hash.replace(/^#\/?/,'').split('?')[0];return ['read','admin','saved','save','done','finder'].includes(path)?path:'home';}
   // 서버 응답을 기다리는 동안 임시/예시 타일을 먼저 렌더링하지 않습니다.
+  let lastRoute='';
   function render(){
+    // 할 사람 찾기에서 다른 화면으로 나가면 붙여 넣은 글과 결과를 지웁니다.
+    if(lastRoute==='finder' && route()!=='finder'){finderText='';finderResult=null;}
+    lastRoute=route();
     if(remote && initialLoad!=='ready'){
       ROOT.innerHTML=initialLoad==='error'
         ? `<main class="app"><section class="startup-screen" role="alert"><div class="startup-brand">${e(TEXT.brand)}</div><p class="startup-detail">저장된 내용을 불러오지 못했어요.<br>연결 상태를 확인한 뒤 다시 시도해 주세요.</p><button type="button" class="startup-retry" data-action="retry-load">다시 시도</button></section></main>`
