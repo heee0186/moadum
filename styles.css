@@ -271,3 +271,5 @@ a.saved-link:hover .saved-title{text-decoration:underline;text-underline-offset:
 
 /* 메모장 참고: 기기 기본 글씨체로 (윈도우 맑은 고딕, 갤럭시·아이폰 기본 글씨) */
 .app-memo,.app-memo button,.app-memo input,.app-memo textarea{font-family:"Malgun Gothic","맑은 고딕",-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo",system-ui,sans-serif}
+/* 메모장 참고 본문: 검정 + 살짝 굵게 (맑은 고딕은 보통/굵게 두 단계뿐이라 테두리를 아주 얇게 덧입힘) */
+.app-memo .body-text{color:#111;-webkit-text-stroke:0.25px currentColor}
