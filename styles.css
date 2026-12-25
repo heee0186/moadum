@@ -268,3 +268,6 @@ a.saved-link:hover .saved-title{text-decoration:underline;text-underline-offset:
 .roster-row .remove-btn:hover{background:#f6eeec;color:#a1453d}
 .roster-row .last-btn{min-height:32px;padding:0 10px;border-radius:16px;border:1px solid #d6ded7;color:#6f7a72;font-size:12px;font-weight:650}
 .roster-row .last-btn.on{background:#547f60;border-color:#547f60;color:#fff}
+
+/* 메모장 참고: 기기 기본 글씨체로 (윈도우 맑은 고딕, 갤럭시·아이폰 기본 글씨) */
+.app-memo,.app-memo button,.app-memo input,.app-memo textarea{font-family:"Malgun Gothic","맑은 고딕",-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo",system-ui,sans-serif}
