@@ -253,6 +253,7 @@
         url:String(x?.url||'').slice(0,2000),
         icon:SYMBOLS[x?.icon]?x.icon:'folder',
         image:isIconImage(x?.image)?x.image:'',
+        ...(x?.mobileView===true?{mobileView:true}:{}),
         ...(x?.kind==='inbox'?{kind:'inbox',url:''}:{})
       }));
     }
@@ -374,6 +375,21 @@
     const head=`<div class="shell-top">${logo()}<div class="top-right">${iconButton('settings','admin','관리자 설정')}</div></div>`;
     return `<main class="app ${extraClass}">${head}${content}</main>`;
   }
+  // 구글 시트·문서·슬라이드: PC에서는 편집 화면, 폰에서는 보기 화면으로 열기 (링크마다 켜고 끄기)
+  const GOOGLE_DOC=/^https:\/\/docs\.google\.com\/(spreadsheets|document|presentation)\/d\/([\w-]+)/;
+  function isGoogleDoc(url){return GOOGLE_DOC.test(url||'');}
+  function isPhone(){return /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) || (matchMedia('(pointer:coarse)').matches && innerWidth<900);}
+  function googleDocUrl(url,mode){
+    const m=(url||'').match(GOOGLE_DOC);if(!m)return url;
+    let u;try{u=new URL(url);}catch(_){return url;}
+    u.pathname=`/${m[1]}/d/${m[2]}/${mode}`;
+    return u.toString();
+  }
+  function linkHref(l){
+    const url=validUrl(l.url);
+    if(!url || !l.mobileView || !isGoogleDoc(url))return url;
+    return googleDocUrl(url,isPhone()?'preview':'edit');
+  }
   function home(){
     const tiles=state.links.map((l,i)=>{
       if(l.kind==='inbox'){
@@ -382,7 +398,7 @@
         return `<a class="tile tile-inbox" href="#/saved" aria-label="${e(l.name)} 보관함 열기"><span class="tile-head">${tileIcon(l,'lg')}<span class="tile-count">${count}</span></span><span class="tile-title">${e(l.name)}</span></a>`;
       }
       const tileInner=`<span class="tile-head">${tileIcon(l,'lg')}${svg('up','sm')}</span><span class="tile-title">${e(l.name)}</span>`;
-      const cleanUrl=validUrl(l.url);
+      const cleanUrl=linkHref(l);
       return cleanUrl?`<a class="tile" href="${e(cleanUrl)}" target="_blank" rel="noopener noreferrer" aria-label="${e(l.name)} 새 창으로 열기">${tileInner}</a>`:`<button class="tile" type="button" data-action="missing-link" data-idx="${i}" aria-label="${e(l.name)} 연결 주소 등록 안내">${tileInner}</button>`;
     }).join('');
     const feature=`<div class="feature-zone"><button class="feature-card" type="button" data-action="read"><span class="feature-icon">${tileIcon({icon:state.featureIcon,image:state.featureImage},'lg')}</span><span class="feature-title">${e(TEXT.libraryTile)}</span>${svg('right','sm')}</button></div>`;
@@ -455,7 +471,7 @@
       <p class="icon-picker-hint">아이콘을 고르면 미리보기가 바뀝니다. 적용하려면 아래의 <b>링크 저장</b>을 눌러주세요.</p></section>`;
   }
   function linkAdmin(){
-    const rows=state.links.map((link,i)=>`<div class="admin-link-row" data-link-row="${i}"><button type="button" class="drag-handle" data-drag-handle="${i}" aria-label="${e(link.name)} 순서 옮기기 (위아래 화살표 키로도 이동)" title="끌어서 순서 바꾸기">${svg('grip','sm')}</button><button type="button" class="link-icon-trigger ${iconEditing===i?'is-active':''}" data-action="icon-open" data-idx="${i}" aria-label="${e(link.name)} 아이콘 변경" title="아이콘 변경">${tileIcon(link,'sm')}</button><input class="input" data-kind="name" value="${e(link.name)}" placeholder="표시할 이름" aria-label="링크 이름">${link.kind==='inbox'?'<span class="link-url inbox-note">나중에 볼 것 보관함 · 관리자에게만 보여요</span><div class="mini-actions"></div>':`<input class="input link-url" data-kind="url" value="${e(link.url)}" placeholder="https://..." aria-label="연결 주소"><div class="mini-actions"><button type="button" data-action="link-delete" data-idx="${i}" title="삭제" aria-label="삭제">${svg('trash','xs')}</button></div>`}</div>`).join('');
+    const rows=state.links.map((link,i)=>`<div class="admin-link-row" data-link-row="${i}"><button type="button" class="drag-handle" data-drag-handle="${i}" aria-label="${e(link.name)} 순서 옮기기 (위아래 화살표 키로도 이동)" title="끌어서 순서 바꾸기">${svg('grip','sm')}</button><button type="button" class="link-icon-trigger ${iconEditing===i?'is-active':''}" data-action="icon-open" data-idx="${i}" aria-label="${e(link.name)} 아이콘 변경" title="아이콘 변경">${tileIcon(link,'sm')}</button><input class="input" data-kind="name" value="${e(link.name)}" placeholder="표시할 이름" aria-label="링크 이름">${link.kind==='inbox'?'<span class="link-url inbox-note">나중에 볼 것 보관함 · 관리자에게만 보여요</span><div class="mini-actions"></div>':`<input class="input link-url" data-kind="url" value="${e(link.url)}" placeholder="https://..." aria-label="연결 주소">${isGoogleDoc(link.url)?`<label class="mobile-view-opt"><input type="checkbox" data-kind="mobile-view" ${link.mobileView?'checked':''}> 폰에서는 보기로 열기 <span>(PC는 편집)</span></label>`:''}<div class="mini-actions"><button type="button" data-action="link-delete" data-idx="${i}" title="삭제" aria-label="삭제">${svg('trash','xs')}</button></div>`}</div>`).join('');
     return `<div class="admin-panel"><h2 class="panel-title">바로가기 편집</h2><p class="panel-sub">왼쪽 손잡이를 잡고 끌어서 순서를 바꿔요. 아이콘 버튼을 누르면 다른 그림으로 바꿀 수 있어요.</p><div class="link-list">${rows||'<p class="hint">등록된 링크가 없습니다.</p>'}</div><div class="feature-icon-admin"><button type="button" class="link-icon-trigger ${iconEditing===-2?'is-active':''}" data-action="icon-feature" aria-label="메모장 참고 아이콘 변경" title="아이콘 변경">${tileIcon({icon:state.featureIcon,image:state.featureImage},'sm')}</button><div><strong>${e(TEXT.libraryTile)}</strong><span>첫 화면 맨 아래에 따로 표시되는 타일</span></div></div>${iconPicker()}<button class="secondary-btn" data-action="link-add">${svg('plus','sm')} 링크 추가</button><div class="savebar"><button class="primary-btn" data-action="save-links">${svg('check','sm')} 링크 저장</button></div><section class="rule-card bookmarklet-card"><h3>PC에서 '나중에 볼 것'에 저장하기</h3><p>아래 버튼을 크롬 즐겨찾기 막대로 끌어다 놓으세요. 보던 페이지에서 그 즐겨찾기를 누르면 저장 화면이 열려요.</p><a class="bookmarklet" href="${e(bookmarklet())}" draggable="true" title="즐겨찾기 막대로 끌어다 놓기">${svg('bookmark','sm')} 모아둠에 저장</a></section></div>`;
   }
   function articleAdmin(){
@@ -498,7 +514,7 @@
   function nav(page){location.hash=page===''?'#/':'#/'+page;render();window.scrollTo({top:0,behavior:'instant'});}
   function toast(s){const node=document.getElementById('toast');node.textContent=s;node.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>node.classList.remove('show'),3200);}
   function validUrl(u){try{const z=new URL(u);return ['https:','http:'].includes(z.protocol)?z.href:null;}catch(_){return null;}}
-  function captureLinks(){state.links=[...ROOT.querySelectorAll('[data-link-row]')].map((r,i)=>({name:r.querySelector('[data-kind="name"]').value.trim()||'이름 없는 링크',url:r.querySelector('[data-kind="url"]')?.value.trim()||'',icon:state.links[i]?.icon||'folder',image:state.links[i]?.image||'',...(state.links[i]?.kind==='inbox'?{kind:'inbox'}:{})}));}
+  function captureLinks(){state.links=[...ROOT.querySelectorAll('[data-link-row]')].map((r,i)=>({name:r.querySelector('[data-kind="name"]').value.trim()||'이름 없는 링크',url:r.querySelector('[data-kind="url"]')?.value.trim()||'',icon:state.links[i]?.icon||'folder',image:state.links[i]?.image||'',...(state.links[i]?.kind==='inbox'?{kind:'inbox'}:{}),...(r.querySelector('[data-kind="mobile-view"]')?.checked?{mobileView:true}:{})}));}
   function captureArticle(){
     const body=ROOT.querySelector('#article-body');
     if(!body)return;

@@ -240,3 +240,9 @@ a.saved-link:hover .saved-title{text-decoration:underline;text-underline-offset:
 .tag-chip.new{background:none;border:1px dashed #b9cdbc;color:#476c52;font-weight:700}
 .field-label{display:block;font-size:12px;font-weight:700;color:#4f5d53;margin-bottom:8px}
 .done-tags{margin:0}
+
+/* 구글 시트: 폰에서는 보기로 열기 */
+.mobile-view-opt{grid-column:2/-1;display:flex;align-items:center;gap:8px;min-height:36px;font-size:12px;color:#4f5d53;cursor:pointer}
+.mobile-view-opt input{width:18px;height:18px;accent-color:#547f60}
+.mobile-view-opt span{color:#6f7a72}
+@media(max-width:620px){.link-list .admin-link-row .mobile-view-opt{grid-column:2/5;grid-row:3}}
