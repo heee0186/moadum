@@ -223,8 +223,9 @@
         {name:'자료실',url:'',icon:'folder',image:''},
         {name:'경전검색',url:'',icon:'search',image:''},
         {name:'모아보기',url:'',icon:'layers',image:''},
-        {name:'할 사람 찾기',url:'',icon:'users',image:''}
+        {name:'할 사람 찾기',url:'',icon:'users',image:'',kind:'finder'}
       ],
+      roster:['김득중','김명세','김삼희','金세활','김영운','金완석','金재완','김정훈','김종희','김주팔','김팔득','김희권','박완세','박희순','유영덕','이세영','이세희','임승희','임영훈','채보활'],
       groups:{
         first:{title:'특성',articles:Array.from({length:4},(_,i)=>mk('5일 구간',i+1))},
         eight:{title:'도둠터 기도',articles:Array.from({length:8},(_,i)=>mk('8일 순환',i+1))},
@@ -254,7 +255,7 @@
         icon:SYMBOLS[x?.icon]?x.icon:'folder',
         image:isIconImage(x?.image)?x.image:'',
         ...(x?.mobileView===true?{mobileView:true}:{}),
-        ...(x?.kind==='inbox'?{kind:'inbox',url:''}:{})
+        ...(x?.kind==='inbox'?{kind:'inbox',url:''}:x?.kind==='finder'?{kind:'finder',url:''}:{})
       }));
     }
     // '나중에 볼 것' 타일은 하나만 둡니다. 없으면 두 번째 칸에 넣어요.
@@ -298,6 +299,7 @@
     for(const k of ['extraDays','pauseDays','fixedPauseDays']){
       if(Array.isArray(inputAdj[k]))def.adjustments[k]=[...new Set(inputAdj[k].filter(validDate))].slice(0,3000).sort();
     }
+    if(Array.isArray(incoming.roster))def.roster=cleanRoster(incoming.roster);
     return def;
   }
   function loadLocal(){try{return normalise(JSON.parse(localStorage.getItem(KEY)));}catch(_){return defaultState();}}
@@ -375,6 +377,36 @@
     const head=`<div class="shell-top">${logo()}<div class="top-right">${iconButton('settings','admin','관리자 설정')}</div></div>`;
     return `<main class="app ${extraClass}">${head}${content}</main>`;
   }
+  // =============================================================
+  // [할 사람 찾기] 붙여 넣은 글에 명단의 이름이 없으면 '할 사람'으로 띄웁니다.
+  // 이름 뒤에 다른 말이 붙어 있어도 괜찮고, 띄어쓰기·한자 성(金/김 등)이 달라도 같은 사람으로 봅니다.
+  // =============================================================
+  const HANJA_SURNAME={'金':'김','李':'이','朴':'박','崔':'최','鄭':'정','姜':'강','趙':'조','尹':'윤','張':'장','林':'임','任':'임','韓':'한','吳':'오','申':'신','愼':'신','徐':'서','權':'권','黃':'황','宋':'송','柳':'유','劉':'유','兪':'유','洪':'홍','全':'전','田':'전','高':'고','文':'문','孫':'손','梁':'양','楊':'양','白':'백','許':'허','南':'남','沈':'심','盧':'노','魯':'노','河':'하','郭':'곽','成':'성','車':'차','朱':'주','周':'주','禹':'우','具':'구','羅':'나','閔':'민','陳':'진','池':'지','嚴':'엄','蔡':'채','元':'원','千':'천','方':'방','孔':'공','康':'강','玄':'현','咸':'함','卞':'변','邊':'변','廉':'염','呂':'여','秋':'추','都':'도','蘇':'소','石':'석','宣':'선','薛':'설','馬':'마','吉':'길','延':'연','魏':'위','表':'표','明':'명','奇':'기','王':'왕','琴':'금','玉':'옥','陸':'육','孟':'맹','卓':'탁','鞠':'국','殷':'은','龍':'용','慶':'경'};
+  function nameKey(t){return String(t||'').replace(/[\u3400-\u9fff]/g,c=>HANJA_SURNAME[c]||c).replace(/\s+/g,'');}
+  function cleanRoster(list){
+    const seen=new Set(),out=[];
+    for(const raw of list||[]){const n=String(raw).replace(/\s+/g,' ').trim().slice(0,20);const k=nameKey(n);if(n&&!seen.has(k)){seen.add(k);out.push(n);}}
+    return out.slice(0,300);
+  }
+  let finderText='',finderResult=null; // null = 아직 결과보기 안 누름
+  function findTodo(text){
+    const hay=nameKey(text);
+    return (state.roster||[]).filter(n=>!hay.includes(nameKey(n)));
+  }
+  function finderResultHtml(){
+    if(finderResult===null)return '';
+    if(!finderResult.length)return `<section class="finder-result done"><h2>모두 완료했어요</h2></section>`;
+    return `<section class="finder-result"><h2>할 사람 <span>${finderResult.length}명</span></h2><div class="finder-names">${finderResult.map(n=>`<span class="finder-name">${e(n)}</span>`).join('')}</div></section>`;
+  }
+  function finderPage(){
+    const t=state.links.find(l=>l.kind==='finder');
+    return `<main class="app app-read"><div class="read-top"><button class="back-icon" type="button" data-action="home" aria-label="처음으로">${svg('chevl')}</button><h1>${e(t?.name||'할 사람 찾기')}</h1></div><div class="read-container finder"><div class="field"><label for="finder-text">한 사람들 이름이 들어간 글을 붙여 넣으세요</label><textarea id="finder-text" class="textarea finder-text" placeholder="단톡방 답장 등을 그대로 붙여 넣어도 돼요">${e(finderText)}</textarea></div><div class="finder-actions"><button type="button" class="secondary-btn" data-action="finder-clear">지우기</button><button type="button" class="primary-btn" data-action="finder-run">결과보기</button></div><div id="finder-result">${finderResultHtml()}</div>${(state.roster||[]).length?'':'<p class="hint">명단이 비어 있어요. 관리자 → 명단에서 이름을 넣어 주세요.</p>'}</div></main>`;
+  }
+  function rosterAdmin(){
+    const list=state.roster||[];
+    const rows=list.map((n,i)=>`<div class="roster-row"><span>${e(n)}</span><button type="button" data-action="roster-remove" data-idx="${i}" aria-label="${e(n)} 빼기">${svg('close','xs')}</button></div>`).join('');
+    return `<div class="admin-panel"><h2 class="panel-title">할 사람 찾기 명단 · ${list.length}명</h2><p class="panel-sub">붙여 넣은 글에 이 명단의 이름이 없으면 '할 사람'으로 나와요.</p><form id="roster-form" class="roster-add" novalidate><input id="roster-name" class="input" maxlength="20" placeholder="이름 추가" aria-label="추가할 이름" autocomplete="off"><button type="submit" class="secondary-btn">추가</button></form><div class="roster-list">${rows||'<p class="hint">아직 명단이 없어요.</p>'}</div><div class="savebar"><button class="primary-btn" data-action="save-roster">${svg('check','sm')} 명단 저장</button></div></div>`;
+  }
   // 구글 시트·문서·슬라이드: PC에서는 편집 화면, 폰에서는 보기 화면으로 열기 (링크마다 켜고 끄기)
   const GOOGLE_DOC=/^https:\/\/docs\.google\.com\/(spreadsheets|document|presentation)\/d\/([\w-]+)/;
   function isGoogleDoc(url){return GOOGLE_DOC.test(url||'');}
@@ -392,6 +424,7 @@
   }
   function home(){
     const tiles=state.links.map((l,i)=>{
+      if(l.kind==='finder')return `<a class="tile" href="#/finder" aria-label="${e(l.name)} 열기"><span class="tile-head">${tileIcon(l,'lg')}${svg('right','sm')}</span><span class="tile-title">${e(l.name)}</span></a>`;
       if(l.kind==='inbox'){
         if(!isAdmin())return '';
         const count=savedState==='ready'?savedLinks.length:'';
@@ -457,7 +490,7 @@
   }
   // 6-C. 관리자 화면 (링크 · 글 · 규칙)
   function adminNav(){
-    const items=[['links','링크 관리'],['articles','글 관리'],['rules','날짜 규칙']];
+    const items=[['links','링크 관리'],['articles','글 관리'],['rules','날짜 규칙'],['roster','명단']];
     return `<div class="admin-tabs" role="tablist">${items.map(([k,label])=>`<button class="${adminTab===k?'active':''}" data-action="admin-tab" data-value="${k}">${label}</button>`).join('')}</div>`;
   }
   const input = (id,value,type='text',extra='') => `<input id="${id}" class="input" type="${type}" value="${e(value)}" ${extra}>`;
@@ -471,7 +504,7 @@
       <p class="icon-picker-hint">아이콘을 고르면 미리보기가 바뀝니다. 적용하려면 아래의 <b>링크 저장</b>을 눌러주세요.</p></section>`;
   }
   function linkAdmin(){
-    const rows=state.links.map((link,i)=>`<div class="admin-link-row" data-link-row="${i}"><button type="button" class="drag-handle" data-drag-handle="${i}" aria-label="${e(link.name)} 순서 옮기기 (위아래 화살표 키로도 이동)" title="끌어서 순서 바꾸기">${svg('grip','sm')}</button><button type="button" class="link-icon-trigger ${iconEditing===i?'is-active':''}" data-action="icon-open" data-idx="${i}" aria-label="${e(link.name)} 아이콘 변경" title="아이콘 변경">${tileIcon(link,'sm')}</button><input class="input" data-kind="name" value="${e(link.name)}" placeholder="표시할 이름" aria-label="링크 이름">${link.kind==='inbox'?'<span class="link-url inbox-note">나중에 볼 것 보관함 · 관리자에게만 보여요</span><div class="mini-actions"></div>':`<input class="input link-url" data-kind="url" value="${e(link.url)}" placeholder="https://..." aria-label="연결 주소">${isGoogleDoc(link.url)?`<label class="mobile-view-opt"><input type="checkbox" data-kind="mobile-view" ${link.mobileView?'checked':''}> 폰에서는 보기로 열기 <span>(PC는 편집)</span></label>`:''}<div class="mini-actions"><button type="button" data-action="link-delete" data-idx="${i}" title="삭제" aria-label="삭제">${svg('trash','xs')}</button></div>`}</div>`).join('');
+    const rows=state.links.map((link,i)=>`<div class="admin-link-row" data-link-row="${i}"><button type="button" class="drag-handle" data-drag-handle="${i}" aria-label="${e(link.name)} 순서 옮기기 (위아래 화살표 키로도 이동)" title="끌어서 순서 바꾸기">${svg('grip','sm')}</button><button type="button" class="link-icon-trigger ${iconEditing===i?'is-active':''}" data-action="icon-open" data-idx="${i}" aria-label="${e(link.name)} 아이콘 변경" title="아이콘 변경">${tileIcon(link,'sm')}</button><input class="input" data-kind="name" value="${e(link.name)}" placeholder="표시할 이름" aria-label="링크 이름">${link.kind==='finder'?'<span class="link-url inbox-note">할 사람 찾기 · 명단은 명단 탭에서 고쳐요</span><div class="mini-actions"></div>':link.kind==='inbox'?'<span class="link-url inbox-note">나중에 볼 것 보관함 · 관리자에게만 보여요</span><div class="mini-actions"></div>':`<input class="input link-url" data-kind="url" value="${e(link.url)}" placeholder="https://..." aria-label="연결 주소">${isGoogleDoc(link.url)?`<label class="mobile-view-opt"><input type="checkbox" data-kind="mobile-view" ${link.mobileView?'checked':''}> 폰에서는 보기로 열기 <span>(PC는 편집)</span></label>`:''}<div class="mini-actions"><button type="button" data-action="link-delete" data-idx="${i}" title="삭제" aria-label="삭제">${svg('trash','xs')}</button></div>`}</div>`).join('');
     return `<div class="admin-panel"><h2 class="panel-title">바로가기 편집</h2><p class="panel-sub">왼쪽 손잡이를 잡고 끌어서 순서를 바꿔요. 아이콘 버튼을 누르면 다른 그림으로 바꿀 수 있어요.</p><div class="link-list">${rows||'<p class="hint">등록된 링크가 없습니다.</p>'}</div><div class="feature-icon-admin"><button type="button" class="link-icon-trigger ${iconEditing===-2?'is-active':''}" data-action="icon-feature" aria-label="메모장 참고 아이콘 변경" title="아이콘 변경">${tileIcon({icon:state.featureIcon,image:state.featureImage},'sm')}</button><div><strong>${e(TEXT.libraryTile)}</strong><span>첫 화면 맨 아래에 따로 표시되는 타일</span></div></div>${iconPicker()}<button class="secondary-btn" data-action="link-add">${svg('plus','sm')} 링크 추가</button><div class="savebar"><button class="primary-btn" data-action="save-links">${svg('check','sm')} 링크 저장</button></div><section class="rule-card bookmarklet-card"><h3>PC에서 '나중에 볼 것'에 저장하기</h3><p>아래 버튼을 크롬 즐겨찾기 막대로 끌어다 놓으세요. 보던 페이지에서 그 즐겨찾기를 누르면 저장 화면이 열려요.</p><a class="bookmarklet" href="${e(bookmarklet())}" draggable="true" title="즐겨찾기 막대로 끌어다 놓기">${svg('bookmark','sm')} 모아둠에 저장</a></section></div>`;
   }
   function articleAdmin(){
@@ -494,10 +527,10 @@
   }
   function adminPage(){
     if(remote && !session?.access_token)return loginPage();
-    const content={links:linkAdmin,articles:articleAdmin,rules:ruleAdmin}[adminTab]();
+    const content={links:linkAdmin,articles:articleAdmin,rules:ruleAdmin,roster:rosterAdmin}[adminTab]();
     return shell(`<button class="back" data-action="home">${svg('left','sm')} 처음으로</button><div class="admin-header"><h1>관리자 모드</h1><p class="hint">필요한 내용만 바꾸고 저장하면 됩니다.</p>${remote?`<button type="button" class="secondary-btn" data-action="logout">${svg('logout','xs')} 로그아웃</button>`:''}</div>${!remote?`<div class="notice"><strong>이 브라우저에서만 저장되는 시험용 모드</strong><br>${storageAvailable?'현재 편집 기능은 별도 로그인 없이 작동합니다. 공개 운영 전에 Supabase를 연결하면 로그인 관리자만 수정하고, 방문자는 읽기만 할 수 있습니다.':'지금은 브라우저가 저장을 차단했습니다. 파일을 로컬 웹서버로 실행하거나 Supabase를 연결해 주세요.'}</div>`:''}${adminNav()}${content}<div class="build-version">버전 ${e(APP_VERSION)}</div><div class="bottom-gap"></div>`);
   }
-  function route(){const path=location.hash.replace(/^#\/?/,'').split('?')[0];return ['read','admin','saved','save','done'].includes(path)?path:'home';}
+  function route(){const path=location.hash.replace(/^#\/?/,'').split('?')[0];return ['read','admin','saved','save','done','finder'].includes(path)?path:'home';}
   // 서버 응답을 기다리는 동안 임시/예시 타일을 먼저 렌더링하지 않습니다.
   function render(){
     if(remote && initialLoad!=='ready'){
@@ -508,13 +541,13 @@
       return;
     }
     const r=route();
-    ROOT.innerHTML=({read:readPage,admin:adminPage,saved:savedPage,save:savePage,done:donePage}[r]||home)();
-    document.title=({read:TEXT.libraryTitle,admin:'관리자',saved:'나중에 볼 것',save:'나중에 볼 것에 저장',done:'저장했어요'}[r]||TEXT.mainTitle)+' · '+TEXT.brand;
+    ROOT.innerHTML=({read:readPage,admin:adminPage,saved:savedPage,save:savePage,done:donePage,finder:finderPage}[r]||home)();
+    document.title=({read:TEXT.libraryTitle,admin:'관리자',saved:'나중에 볼 것',save:'나중에 볼 것에 저장',done:'저장했어요',finder:'할 사람 찾기'}[r]||TEXT.mainTitle)+' · '+TEXT.brand;
   }
   function nav(page){location.hash=page===''?'#/':'#/'+page;render();window.scrollTo({top:0,behavior:'instant'});}
   function toast(s){const node=document.getElementById('toast');node.textContent=s;node.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>node.classList.remove('show'),3200);}
   function validUrl(u){try{const z=new URL(u);return ['https:','http:'].includes(z.protocol)?z.href:null;}catch(_){return null;}}
-  function captureLinks(){state.links=[...ROOT.querySelectorAll('[data-link-row]')].map((r,i)=>({name:r.querySelector('[data-kind="name"]').value.trim()||'이름 없는 링크',url:r.querySelector('[data-kind="url"]')?.value.trim()||'',icon:state.links[i]?.icon||'folder',image:state.links[i]?.image||'',...(state.links[i]?.kind==='inbox'?{kind:'inbox'}:{}),...(r.querySelector('[data-kind="mobile-view"]')?.checked?{mobileView:true}:{})}));}
+  function captureLinks(){state.links=[...ROOT.querySelectorAll('[data-link-row]')].map((r,i)=>({name:r.querySelector('[data-kind="name"]').value.trim()||'이름 없는 링크',url:r.querySelector('[data-kind="url"]')?.value.trim()||'',icon:state.links[i]?.icon||'folder',image:state.links[i]?.image||'',...(state.links[i]?.kind==='inbox'?{kind:'inbox'}:state.links[i]?.kind==='finder'?{kind:'finder'}:{}),...(r.querySelector('[data-kind="mobile-view"]')?.checked?{mobileView:true}:{})}));}
   function captureArticle(){
     const body=ROOT.querySelector('#article-body');
     if(!body)return;
@@ -864,6 +897,15 @@
       if(a==='day-prev'){selectedDate=addDays(selectedDate,-1);render();return;}
       if(a==='day-next'){selectedDate=addDays(selectedDate,1);render();return;}
       if(a==='day-reset'){selectedDate=koreanToday();render();return;}
+      if(a==='finder-run'){
+        finderText=ROOT.querySelector('#finder-text')?.value||'';
+        finderResult=findTodo(finderText);
+        const box=document.getElementById('finder-result');if(box){box.innerHTML=finderResultHtml();box.scrollIntoView({block:'nearest',behavior:'smooth'});}
+        return;
+      }
+      if(a==='finder-clear'){finderText='';finderResult=null;render();ROOT.querySelector('#finder-text')?.focus();return;}
+      if(a==='roster-remove'){state.roster.splice(Number(el.dataset.idx),1);render();return;}
+      if(a==='save-roster'){const ok=await persist();if(ok)toast('명단을 저장했어요.');return;}
       if(a==='done-close'){closeDone();return;}
       if(a==='done-list'){quick=null;return nav('saved');}
       if(a==='done-retry'){await runQuickSave();return;}
@@ -933,7 +975,7 @@
       }
       if(a==='link-add'){captureLinks();if(state.links.length>=40)return toast('링크는 최대 40개까지 등록할 수 있어요.');state.links.push({name:'새 링크',url:'',icon:'folder',image:''});iconEditing=-1;render();return;}
       if(a==='link-delete'){captureLinks();state.links.splice(idx,1);iconEditing=-1;render();return;}
-      if(a==='save-links'){captureLinks();if(state.links.some(l=>l.kind!=='inbox'&&l.url&&!validUrl(l.url)))return toast('링크 주소는 https:// 또는 http://로 시작해야 해요.');await persist();return;}
+      if(a==='save-links'){captureLinks();if(state.links.some(l=>!l.kind&&l.url&&!validUrl(l.url)))return toast('링크 주소는 https:// 또는 http://로 시작해야 해요.');await persist();return;}
       if(a==='edit-group'){captureArticle();editGroup=v;editNumber=1;render();return;}
       if(a==='edit-number'){captureArticle();editNumber=Number(v);render();return;}
       if(a==='article-add'){
@@ -984,7 +1026,7 @@
       render();toast('아이콘 미리보기가 변경됐어요. 링크 저장을 눌러주세요.');
     }catch(err){toast(err.message||'이미지를 처리할 수 없어요.');ev.target.disabled=false;ev.target.value='';}
   });
-  ROOT.addEventListener('submit',ev=>{if(ev.target.id==='login-form'){ev.preventDefault();void login();}if(ev.target.id==='save-form'){ev.preventDefault();void submitSave();}if(ev.target.id==='memo-form'){ev.preventDefault();void saveQuickMemo();}});
+  ROOT.addEventListener('submit',ev=>{if(ev.target.id==='login-form'){ev.preventDefault();void login();}if(ev.target.id==='save-form'){ev.preventDefault();void submitSave();}if(ev.target.id==='memo-form'){ev.preventDefault();void saveQuickMemo();}if(ev.target.id==='roster-form'){ev.preventDefault();const box=ROOT.querySelector('#roster-name');const n=box?.value.trim();if(!n)return;const before=(state.roster||[]).length;state.roster=cleanRoster([...(state.roster||[]),n]);if(state.roster.length===before){toast('이미 명단에 있는 이름이에요.');return;}render();ROOT.querySelector('#roster-name')?.focus();}});
   // 검색: 입력창은 그대로 두고 결과 부분만 다시 그려서 입력이 끊기지 않게 합니다.
   ROOT.addEventListener('input',ev=>{
     if(ev.target.id==='saved-search'){
