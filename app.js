@@ -300,6 +300,8 @@
       if(Array.isArray(inputAdj[k]))def.adjustments[k]=[...new Set(inputAdj[k].filter(validDate))].slice(0,3000).sort();
     }
     if(Array.isArray(incoming.roster))def.roster=cleanRoster(incoming.roster);
+    // 결과에서 항상 맨 뒤에 보일 이름들
+    def.rosterLast=Array.isArray(incoming.rosterLast)?cleanRoster(incoming.rosterLast).filter(n=>def.roster.some(r=>nameKey(r)===nameKey(n))):[];
     return def;
   }
   function loadLocal(){try{return normalise(JSON.parse(localStorage.getItem(KEY)));}catch(_){return defaultState();}}
@@ -391,7 +393,10 @@
   let finderText='',finderResult=null; // null = 아직 결과보기 안 누름
   function findTodo(text){
     const hay=nameKey(text);
-    return (state.roster||[]).filter(n=>!hay.includes(nameKey(n)));
+    const last=(state.rosterLast||[]).map(nameKey);
+    const todo=(state.roster||[]).filter(n=>!hay.includes(nameKey(n)));
+    // '맨 뒤' 표시한 이름은 다른 사람들 뒤에, 표시한 순서대로
+    return [...todo.filter(n=>!last.includes(nameKey(n))),...last.map(k=>todo.find(n=>nameKey(n)===k)).filter(Boolean)];
   }
   function finderResultHtml(){
     if(finderResult===null)return '';
@@ -404,8 +409,9 @@
   }
   function rosterAdmin(){
     const list=state.roster||[];
-    const rows=list.map((n,i)=>`<div class="roster-row"><span>${e(n)}</span><button type="button" data-action="roster-remove" data-idx="${i}" aria-label="${e(n)} 빼기">${svg('close','xs')}</button></div>`).join('');
-    return `<div class="admin-panel"><h2 class="panel-title">할 사람 찾기 명단 · ${list.length}명</h2><p class="panel-sub">붙여 넣은 글에 이 명단의 이름이 없으면 '할 사람'으로 나와요.</p><form id="roster-form" class="roster-add" novalidate><input id="roster-name" class="input" maxlength="20" placeholder="이름 추가" aria-label="추가할 이름" autocomplete="off"><button type="submit" class="secondary-btn">추가</button></form><div class="roster-list">${rows||'<p class="hint">아직 명단이 없어요.</p>'}</div><div class="savebar"><button class="primary-btn" data-action="save-roster">${svg('check','sm')} 명단 저장</button></div></div>`;
+    const last=(state.rosterLast||[]).map(nameKey);
+    const rows=list.map((n,i)=>{const on=last.includes(nameKey(n));return `<div class="roster-row"><span>${e(n)}</span><div class="roster-btns"><button type="button" class="last-btn ${on?'on':''}" data-action="roster-last" data-idx="${i}" aria-pressed="${on}" title="결과에서 항상 맨 뒤에 보이기">맨 뒤</button><button type="button" class="remove-btn" data-action="roster-remove" data-idx="${i}" aria-label="${e(n)} 빼기">${svg('close','xs')}</button></div></div>`;}).join('');
+    return `<div class="admin-panel"><h2 class="panel-title">할 사람 찾기 명단 · ${list.length}명</h2><p class="panel-sub">붙여 넣은 글에 이 명단의 이름이 없으면 '할 사람'으로 나와요. '맨 뒤'를 켠 사람은 결과에서 항상 맨 뒤에 보여요.</p><form id="roster-form" class="roster-add" novalidate><input id="roster-name" class="input" maxlength="20" placeholder="이름 추가" aria-label="추가할 이름" autocomplete="off"><button type="submit" class="secondary-btn">추가</button></form><div class="roster-list">${rows||'<p class="hint">아직 명단이 없어요.</p>'}</div><div class="savebar"><button class="primary-btn" data-action="save-roster">${svg('check','sm')} 명단 저장</button></div></div>`;
   }
   // 구글 시트·문서·슬라이드: PC에서는 편집 화면, 폰에서는 보기 화면으로 열기 (링크마다 켜고 끄기)
   const GOOGLE_DOC=/^https:\/\/docs\.google\.com\/(spreadsheets|document|presentation)\/d\/([\w-]+)/;
@@ -908,7 +914,13 @@
         return;
       }
       if(a==='finder-clear'){finderText='';finderResult=null;render();ROOT.querySelector('#finder-text')?.focus();return;}
-      if(a==='roster-remove'){state.roster.splice(Number(el.dataset.idx),1);render();return;}
+      if(a==='roster-remove'){const [gone]=state.roster.splice(Number(el.dataset.idx),1);state.rosterLast=(state.rosterLast||[]).filter(n=>nameKey(n)!==nameKey(gone));render();return;}
+      if(a==='roster-last'){
+        const n=state.roster[Number(el.dataset.idx)];if(!n)return;
+        const k=nameKey(n);state.rosterLast=state.rosterLast||[];
+        state.rosterLast=state.rosterLast.some(x=>nameKey(x)===k)?state.rosterLast.filter(x=>nameKey(x)!==k):[...state.rosterLast,n];
+        render();return;
+      }
       if(a==='save-roster'){const ok=await persist();if(ok)toast('명단을 저장했어요.');return;}
       if(a==='done-close'){closeDone();return;}
       if(a==='done-list'){quick=null;return nav('saved');}

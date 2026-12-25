@@ -263,5 +263,8 @@ a.saved-link:hover .saved-title{text-decoration:underline;text-underline-offset:
 .roster-list{background:#fff;border:1px solid #e8ebe8;border-radius:14px}
 .roster-row{display:flex;align-items:center;justify-content:space-between;min-height:44px;padding:0 4px 0 14px;font-size:14px}
 .roster-row+.roster-row{border-top:1px solid #eef1ee}
-.roster-row button{display:grid;place-items:center;width:40px;height:40px;border-radius:10px;color:#8b938e}
-.roster-row button:hover{background:#f6eeec;color:#a1453d}
+.roster-btns{display:flex;align-items:center;gap:4px}
+.roster-row .remove-btn{display:grid;place-items:center;width:40px;height:40px;border-radius:10px;color:#8b938e}
+.roster-row .remove-btn:hover{background:#f6eeec;color:#a1453d}
+.roster-row .last-btn{min-height:32px;padding:0 10px;border-radius:16px;border:1px solid #d6ded7;color:#6f7a72;font-size:12px;font-weight:650}
+.roster-row .last-btn.on{background:#547f60;border-color:#547f60;color:#fff}
